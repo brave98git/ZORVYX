@@ -98,11 +98,12 @@ function render() {
   uiSignature = [station?.id,nearby?.id,view.tasks.join(','),view.event,me?.alive].join('|');
   const sceneElement = scene && phase === 'active' ? document.querySelector<HTMLElement>('#scene') : null;
   sceneElement?.remove();
-  app.innerHTML = `<div class="game-screen"><div id="scene"></div><div class="game-vignette"></div><div class="game-hud"><div class="game-top"><div class="brand"><span class="brand-mark">Z</span><span>NEXUS-09</span></div><div class="top-center"><span class="status-dot"></span>${escape(view.event ?? (isMeeting ? 'EMERGENCY MEETING' : 'STATION ONLINE'))}</div><div class="top-actions"><button id="capture" class="room-chip" title="Download a gameplay screenshot">SNAPSHOT</button><button id="room" class="room-chip">ROOM ${escape(code)}</button></div></div><div class="game-left"><div class="hud-box"><div class="hud-heading">STATION MAP <span>09 // NEXUS</span></div><div id="minimap"></div></div><div class="hud-box role-box"><div class="hud-heading">CLASSIFIED ASSIGNMENT</div><strong>${escape(me?.role ?? 'UNKNOWN')}</strong><span>${escape(me?.faction?.toUpperCase() ?? '')}</span><p>${roleDescription(me?.faction)}</p></div></div><div class="game-right"><div class="hud-box objectives"><div class="hud-heading">SYSTEM OBJECTIVES <span>${view.tasks.length}/10</span></div><div class="progress"><i style="width:${view.tasks.length*10}%"></i></div>${STATIONS.map(s=>`<div class="task-row ${view!.tasks.includes(s.id)?'done':''}"><i></i><span>${escape(s.name)}</span>${view!.sabotaged===s.id?'<b>FAULT</b>':''}</div>`).join('')}</div></div><div class="game-bottom"><div class="controls-hint"><b>W A S D</b> MOVE <span>•</span> <b>E</b> INTERACT <span>•</span> <b>M</b> MEETING</div><div class="action-bar">${station && !isMeeting && me?.alive ? `<button id="interact" class="action-button primary">${me.faction==='infiltrator'||me.faction==='rogue-ai'?'SABOTAGE':'COMPLETE TASK'}<small>${escape(station.name)}</small></button>`:''}${nearby && me?.faction==='infiltrator' && !isMeeting ? `<button id="eliminate" class="action-button danger">ELIMINATE<small>${escape(nearby.name)}</small></button>`:''}<button id="meeting" class="action-button secondary" ${isMeeting||!me?.alive?'disabled':''}>CALL MEETING<small>EMERGENCY CHANNEL</small></button></div></div><div class="touch-controls"><button data-key="w">▲</button><div><button data-key="a">◀</button><button data-key="s">▼</button><button data-key="d">▶</button></div></div></div>${isMeeting ? meetingHtml(view) : ''}</div>`;
+  app.innerHTML = `<div class="game-screen"><div id="scene"></div><div class="game-vignette"></div><div class="game-hud"><div class="game-top"><div class="brand"><span class="brand-mark">Z</span><span>NEXUS-09</span></div><div class="top-center"><span class="status-dot"></span>${escape(view.event ?? (isMeeting ? 'EMERGENCY MEETING' : 'STATION ONLINE'))}</div><div class="top-actions"><button id="overview" class="room-chip" title="Toggle full station overview">${scene?.isOverview()?'FOLLOW PLAYER':'MAP VIEW'}</button><button id="capture" class="room-chip" title="Download a gameplay screenshot">SNAPSHOT</button><button id="room" class="room-chip">ROOM ${escape(code)}</button></div></div><div class="game-left"><div class="hud-box"><div class="hud-heading">STATION MAP <span>09 // NEXUS</span></div><div id="minimap"></div></div><div class="hud-box role-box"><div class="hud-heading">CLASSIFIED ASSIGNMENT</div><strong>${escape(me?.role ?? 'UNKNOWN')}</strong><span>${escape(me?.faction?.toUpperCase() ?? '')}</span><p>${roleDescription(me?.faction)}</p></div></div><div class="game-right"><div class="hud-box objectives"><div class="hud-heading">SYSTEM OBJECTIVES <span>${view.tasks.length}/10</span></div><div class="progress"><i style="width:${view.tasks.length*10}%"></i></div>${STATIONS.map(s=>`<div class="task-row ${view!.tasks.includes(s.id)?'done':''}"><i></i><span>${escape(s.name)}</span>${view!.sabotaged===s.id?'<b>FAULT</b>':''}</div>`).join('')}</div></div><div class="game-bottom"><div class="controls-hint"><b>W A S D</b> MOVE <span>•</span> <b>DRAG</b> LOOK <span>•</span> <b>SCROLL</b> ZOOM <span>•</span> <b>V</b> MAP</div><div class="action-bar">${station && !isMeeting && me?.alive ? `<button id="interact" class="action-button primary">${me.faction==='infiltrator'||me.faction==='rogue-ai'?'SABOTAGE':'COMPLETE TASK'}<small>${escape(station.name)}</small></button>`:''}${nearby && me?.faction==='infiltrator' && !isMeeting ? `<button id="eliminate" class="action-button danger">ELIMINATE<small>${escape(nearby.name)}</small></button>`:''}<button id="meeting" class="action-button secondary" ${isMeeting||!me?.alive?'disabled':''}>CALL MEETING<small>EMERGENCY CHANNEL</small></button></div></div><div class="touch-controls"><button data-key="w">▲</button><div><button data-key="a">◀</button><button data-key="s">▼</button><button data-key="d">▶</button></div></div></div>${isMeeting ? meetingHtml(view) : ''}</div>`;
   if (sceneElement) document.querySelector('#scene')?.replaceWith(sceneElement);
   if (!scene) scene = makeScene(document.querySelector('#scene') as HTMLElement); scene.update(view);
   updateMinimap();
   document.querySelector('#room')?.addEventListener('click',copyCode);
+  document.querySelector('#overview')?.addEventListener('click',()=>{scene?.toggleOverview();const button=document.querySelector('#overview');if(button)button.textContent=scene?.isOverview()?'FOLLOW PLAYER':'MAP VIEW';});
   document.querySelector('#capture')?.addEventListener('click',async()=>{const image=await scene?.capture();if(!image){toast('Could not capture this frame.');return;}if(['127.0.0.1','localhost'].includes(location.hostname)){const saved=await fetch('/__dev/preview',{method:'POST',headers:{'content-type':'image/jpeg'},body:image});toast(saved.ok?'Gameplay image saved.':'Could not save gameplay image.');return;}const url=URL.createObjectURL(image);const link=document.createElement('a');link.href=url;link.download='zorvyx-gameplay.jpg';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
   document.querySelector('#interact')?.addEventListener('click',()=>station&&action(me?.faction==='infiltrator'||me?.faction==='rogue-ai'?'sabotage':'task',{station:station.id}));
   document.querySelector('#eliminate')?.addEventListener('click',()=>nearby&&action('eliminate',{target:nearby.id}));
@@ -127,6 +128,20 @@ function makeScene(container:HTMLElement) {
   const renderer = new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
   renderer.setPixelRatio(Math.min(devicePixelRatio,1.25)); renderer.outputColorSpace=THREE.SRGBColorSpace; renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.55;
   container.append(renderer.domElement);
+  renderer.domElement.style.touchAction='none';
+  renderer.domElement.style.cursor='grab';
+  let yaw=0, pitch=.72, orbitDistance=16, overview=false;
+  let savedOrbit={yaw,pitch,distance:orbitDistance};
+  let dragging=false, pointerX=0, pointerY=0;
+  const onPointerDown=(event:PointerEvent)=>{if(event.button!==0 && event.pointerType==='mouse')return;dragging=true;pointerX=event.clientX;pointerY=event.clientY;renderer.domElement.setPointerCapture(event.pointerId);renderer.domElement.style.cursor='grabbing';};
+  const onPointerMove=(event:PointerEvent)=>{if(!dragging)return;const dx=event.clientX-pointerX,dy=event.clientY-pointerY;pointerX=event.clientX;pointerY=event.clientY;yaw-=dx*.006;pitch=THREE.MathUtils.clamp(pitch+dy*.004,.18,1.48);};
+  const onPointerUp=(event:PointerEvent)=>{dragging=false;if(renderer.domElement.hasPointerCapture(event.pointerId))renderer.domElement.releasePointerCapture(event.pointerId);renderer.domElement.style.cursor='grab';};
+  const onWheel=(event:WheelEvent)=>{event.preventDefault();orbitDistance=THREE.MathUtils.clamp(orbitDistance+Math.sign(event.deltaY)*Math.max(1.2,orbitDistance*.11),7,85);};
+  renderer.domElement.addEventListener('pointerdown',onPointerDown);
+  renderer.domElement.addEventListener('pointermove',onPointerMove);
+  renderer.domElement.addEventListener('pointerup',onPointerUp);
+  renderer.domElement.addEventListener('pointercancel',onPointerUp);
+  renderer.domElement.addEventListener('wheel',onWheel,{passive:false});
   world.add(new THREE.HemisphereLight(0xdcebf3,0x32404a,2.4));
   const dir = new THREE.DirectionalLight(0xffe1bf,2.8);dir.position.set(-4,18,10);world.add(dir);
   const fill = new THREE.DirectionalLight(0x9ad8ef,1.4);fill.position.set(12,9,-8);world.add(fill);
@@ -183,29 +198,89 @@ function makeScene(container:HTMLElement) {
   const starGeometry=new THREE.BufferGeometry();starGeometry.setAttribute('position',new THREE.BufferAttribute(starPositions,3));
   world.add(new THREE.Points(starGeometry,new THREE.PointsMaterial({color:0xb6dfff,size:.16,sizeAttenuation:true})));
   const playerMeshes=new Map<string,THREE.Group>();
+  const limbGeometry=new THREE.CylinderGeometry(1,1,1,8), headGeometry=new THREE.SphereGeometry(1,12,10);
   function makePlayer(p:ViewPlayer,isSelf:boolean) {
-    const group=new THREE.Group();const suit=mat(isSelf?0xf2a64e:p.bot?0xb7cbd1:0x75adc3,.5);
-    const body=new THREE.Mesh(new THREE.CapsuleGeometry(.45,.75,5,8),suit);body.position.y=1.1;group.add(body);
-    const visor=new THREE.Mesh(new THREE.SphereGeometry(.36,12,8),new THREE.MeshStandardMaterial({color:0x081f38,emissive:0x164f68,emissiveIntensity:1.2,metalness:.8,roughness:.18}));visor.scale.set(1,.55,.5);visor.position.set(0,1.55,-.36);group.add(visor);
-    const pack=new THREE.Mesh(new THREE.BoxGeometry(.6,.65,.25),dark);pack.position.set(0,1.1,.46);group.add(pack);
-    const badge=new THREE.Mesh(new THREE.BoxGeometry(.18,.09,.04),isSelf?trim:cyan);badge.position.set(0,1.2,-.45);group.add(badge);
+    const group=new THREE.Group();
+    const color=isSelf?0xf4ad58:p.bot?0xc4d9dd:0x7bbbd1;
+    const suit=new THREE.MeshStandardMaterial({color,metalness:.28,roughness:.48,emissive:color,emissiveIntensity:.12});
+    const joint=(radius:number,x:number,y:number,z:number,parent:THREE.Group)=>{const mesh=new THREE.Mesh(headGeometry,suit);mesh.scale.setScalar(radius);mesh.position.set(x,y,z);parent.add(mesh);return mesh;};
+    const rod=(radius:number,length:number,y:number,parent:THREE.Group)=>{const mesh=new THREE.Mesh(limbGeometry,suit);mesh.scale.set(radius,length,radius);mesh.position.y=y;parent.add(mesh);return mesh;};
+    joint(.34,0,2.18,0,group);
+    rod(.105,.78,1.47,group);joint(.15,0,1.83,0,group);joint(.14,0,1.07,0,group);
+    const face=new THREE.Mesh(new THREE.BoxGeometry(.36,.12,.035),dark);face.position.set(0,2.18,-.32);group.add(face);
+    const leftArm=new THREE.Group(),rightArm=new THREE.Group(),leftLeg=new THREE.Group(),rightLeg=new THREE.Group();
+    for(const [arm,side] of [[leftArm,-1],[rightArm,1]] as const){arm.position.set(side*.2,1.76,0);rod(.075,.72,-.36,arm);joint(.09,0,-.72,0,arm);arm.rotation.z=side*.2;group.add(arm);}
+    for(const [leg,side] of [[leftLeg,-1],[rightLeg,1]] as const){leg.position.set(side*.13,1.04,0);rod(.09,.84,-.42,leg);joint(.11,0,-.83,0,leg);group.add(leg);}
+    const shadow=new THREE.Mesh(new THREE.CircleGeometry(.48,16),new THREE.MeshBasicMaterial({color:0x08121c,transparent:true,opacity:.32,depthWrite:false}));shadow.rotation.x=-Math.PI/2;shadow.position.y=.025;group.add(shadow);
+    group.userData={leftArm,rightArm,leftLeg,rightLeg,lastX:p.x,lastZ:p.z,walkBlend:0};
     world.add(group);return group;
   }
   let current:View|null=null; let disposed=false; let previous=performance.now();
+  const cameraFocus=new THREE.Vector3(),targetFocus=new THREE.Vector3(),desiredCamera=new THREE.Vector3();
   const resize=()=>{const w=container.clientWidth,h=container.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();};
   const observer=new ResizeObserver(resize);observer.observe(container);resize();
-  function frame(now:number){if(disposed)return;const dt=Math.min((now-previous)/1000,.05);previous=now;
+  function frame(now:number){
+    if(disposed)return;
+    const dt=Math.min((now-previous)/1000,.05);previous=now;
     const me=current?.players.find(p=>p.id===current?.selfId);
-    if(me&&current?.phase==='active'&&me.alive){let dx=0,dz=0;if(keys.has('a')||keys.has('arrowleft'))dx-=1;if(keys.has('d')||keys.has('arrowright'))dx+=1;if(keys.has('w')||keys.has('arrowup'))dz-=1;if(keys.has('s')||keys.has('arrowdown'))dz+=1;if(dx||dz){const length=Math.hypot(dx,dz);const nx=me.x+dx/length*5*dt,nz=me.z+dz/length*5*dt;if(canMove(me,{x:nx,z:nz})){me.x=nx;me.z=nz;}if(now-lastMove>270&&!moveBusy){lastMove=now;moveBusy=true;api('/api/action','POST',{code,action:{kind:'move',x:me.x,z:me.z}}).then((next:View)=>{if(view?.phase==='active')acceptState(next);}).catch(()=>{reconcileOnNext=true;poll();}).finally(()=>moveBusy=false);}}}
-    if(current){for(const p of current.players){let mesh=playerMeshes.get(p.id);if(!mesh){mesh=makePlayer(p,p.id===current.selfId);playerMeshes.set(p.id,mesh);}mesh.visible=p.alive;mesh.position.lerp(new THREE.Vector3(p.x,0,p.z),p.id===current.selfId?1:.12);mesh.rotation.y+=p.id===current.selfId?0:dt*.15;}
-      if(me){const destination=new THREE.Vector3(me.x,10.5,me.z+12);camera.position.lerp(destination,.12);camera.lookAt(me.x,.7,me.z-1);}}
+    if(me&&current?.phase==='active'&&me.alive){
+      let inputX=0,inputZ=0;
+      if(keys.has('a')||keys.has('arrowleft'))inputX-=1;
+      if(keys.has('d')||keys.has('arrowright'))inputX+=1;
+      if(keys.has('w')||keys.has('arrowup'))inputZ-=1;
+      if(keys.has('s')||keys.has('arrowdown'))inputZ+=1;
+      if(inputX||inputZ){
+        const length=Math.hypot(inputX,inputZ);
+        const dx=(inputX*Math.cos(yaw)+inputZ*Math.sin(yaw))/length;
+        const dz=(-inputX*Math.sin(yaw)+inputZ*Math.cos(yaw))/length;
+        const nx=me.x+dx*5*dt,nz=me.z+dz*5*dt;
+        if(canMove(me,{x:nx,z:nz})){me.x=nx;me.z=nz;}
+        if(now-lastMove>270&&!moveBusy){
+          lastMove=now;moveBusy=true;
+          api('/api/action','POST',{code,action:{kind:'move',x:me.x,z:me.z}})
+            .then((next:View)=>{if(view?.phase==='active')acceptState(next);})
+            .catch(()=>{reconcileOnNext=true;poll();})
+            .finally(()=>moveBusy=false);
+        }
+      }
+    }
+    if(current){
+      for(const p of current.players){
+        let mesh=playerMeshes.get(p.id);
+        if(!mesh){mesh=makePlayer(p,p.id===current.selfId);playerMeshes.set(p.id,mesh);mesh.position.set(p.x,0,p.z);}
+        mesh.visible=p.alive;
+        const dx=p.x-mesh.position.x,dz=p.z-mesh.position.z;
+        const blend=p.id===current.selfId?1:Math.min(1,dt*9);
+        mesh.position.x+=dx*blend;mesh.position.z+=dz*blend;
+        const animation=mesh.userData;
+        const moving=Math.hypot(dx,dz)>.015;
+        animation.walkBlend+=(Number(moving)-animation.walkBlend)*Math.min(1,dt*10);
+        const swing=Math.sin(now*.012)*.55*animation.walkBlend;
+        animation.leftArm.rotation.x=swing;animation.rightArm.rotation.x=-swing;
+        animation.leftLeg.rotation.x=-swing;animation.rightLeg.rotation.x=swing;
+        if(moving){const facing=Math.atan2(-dx,-dz);const turn=Math.atan2(Math.sin(facing-mesh.rotation.y),Math.cos(facing-mesh.rotation.y));mesh.rotation.y+=turn*Math.min(1,dt*12);}
+      }
+      if(me){
+        targetFocus.set(overview?0:me.x,overview ? .6 : .8,overview?0:me.z);
+        cameraFocus.lerp(targetFocus,Math.min(1,dt*7));
+        const horizontal=Math.cos(pitch)*orbitDistance;
+        desiredCamera.set(cameraFocus.x+Math.sin(yaw)*horizontal,cameraFocus.y+Math.sin(pitch)*orbitDistance,cameraFocus.z+Math.cos(yaw)*horizontal);
+        camera.position.lerp(desiredCamera,Math.min(1,dt*9));camera.lookAt(cameraFocus);
+      }
+    }
     renderer.render(world,camera);
   }
   renderer.setAnimationLoop(frame);
-  return {update(next:View){current=next;},capture(){renderer.render(world,camera);return new Promise<Blob|null>(resolve=>renderer.domElement.toBlob(resolve,'image/jpeg',.88));},destroy(){disposed=true;observer.disconnect();renderer.setAnimationLoop(null);const geometries=new Set<THREE.BufferGeometry>(),materials=new Set<THREE.Material>();world.traverse(item=>{if(item instanceof THREE.Mesh || item instanceof THREE.Points || item instanceof THREE.Sprite){if(item instanceof THREE.Mesh || item instanceof THREE.Points)geometries.add(item.geometry);const list=Array.isArray(item.material)?item.material:[item.material];list.forEach(material=>materials.add(material));}});geometries.forEach(item=>item.dispose());materials.forEach(item=>item.dispose());renderer.dispose();container.remove();}};
+  return {
+    update(next:View){const first=!current;current=next;if(first){const me=next.players.find(p=>p.id===next.selfId);if(me){cameraFocus.set(me.x,.8,me.z);camera.position.set(me.x,11.3,me.z+11.5);camera.lookAt(cameraFocus);}}},
+    toggleOverview(){if(overview){overview=false;({yaw,pitch,distance:orbitDistance}=savedOrbit);}else{savedOrbit={yaw,pitch,distance:orbitDistance};overview=true;yaw=0;pitch=1.32;orbitDistance=68;}},
+    isOverview(){return overview;},
+    capture(){renderer.render(world,camera);return new Promise<Blob|null>(resolve=>renderer.domElement.toBlob(resolve,'image/jpeg',.88));},
+    destroy(){disposed=true;observer.disconnect();renderer.setAnimationLoop(null);renderer.domElement.removeEventListener('pointerdown',onPointerDown);renderer.domElement.removeEventListener('pointermove',onPointerMove);renderer.domElement.removeEventListener('pointerup',onPointerUp);renderer.domElement.removeEventListener('pointercancel',onPointerUp);renderer.domElement.removeEventListener('wheel',onWheel);const geometries=new Set<THREE.BufferGeometry>(),materials=new Set<THREE.Material>();world.traverse(item=>{if(item instanceof THREE.Mesh || item instanceof THREE.Points || item instanceof THREE.Sprite){if(item instanceof THREE.Mesh || item instanceof THREE.Points)geometries.add(item.geometry);const list=Array.isArray(item.material)?item.material:[item.material];list.forEach(material=>materials.add(material));}});geometries.forEach(item=>item.dispose());materials.forEach(item=>item.dispose());renderer.dispose();container.remove();}
+  };
 }
 
-document.addEventListener('keydown',e=>{const target=e.target as HTMLElement;if(target?.tagName==='INPUT')return;keys.add(e.key.toLowerCase());if(e.key.toLowerCase()==='e'){const me=self();const s=STATIONS.find(s=>me&&Math.hypot(me.x-s.x,me.z-s.z)<4);if(s)action(me?.faction==='infiltrator'||me?.faction==='rogue-ai'?'sabotage':'task',{station:s.id});}if(e.key.toLowerCase()==='m'&&view?.phase==='active')action('meeting');});
+document.addEventListener('keydown',e=>{const target=e.target as HTMLElement;if(target?.tagName==='INPUT')return;keys.add(e.key.toLowerCase());if(e.key.toLowerCase()==='e'){const me=self();const s=STATIONS.find(s=>me&&Math.hypot(me.x-s.x,me.z-s.z)<4);if(s)action(me?.faction==='infiltrator'||me?.faction==='rogue-ai'?'sabotage':'task',{station:s.id});}if(e.key.toLowerCase()==='m'&&view?.phase==='active')action('meeting');if(e.key.toLowerCase()==='v'&&!e.repeat&&view?.phase==='active'){scene?.toggleOverview();const button=document.querySelector('#overview');if(button)button.textContent=scene?.isOverview()?'FOLLOW PLAYER':'MAP VIEW';}});
 document.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
 async function poll(){if(code&&token){try{const next=await api(`/api/room?code=${encodeURIComponent(code)}`) as View;acceptState(next);}catch(e){if((e as Error).message.includes('Session'))leave();else if(!view)toast((e as Error).message);}}}
 poll();setInterval(()=>{if(Date.now()-lastPoll>900){lastPoll=Date.now();poll();}},1200);render();
