@@ -31,14 +31,19 @@ Requires Node.js 22 or newer and npm. From the repository root:
 
 ```sh
 npm install
-npm run db:generate
-npm run build
+npm run dev
+```
+
+Open `http://127.0.0.1:8787` in a browser. The local server applies the committed D1 migration to `.local/zorvyx.sqlite` and runs the built Worker through a Node HTTP adapter. Stop it with Ctrl+C. To check code without starting the server:
+
+```sh
+npm run typecheck
 npm test
 ```
 
 The Cloudflare Sites deployment uses `.openai/hosting.json`, D1 binding `DB`, and the generated `dist/server/index.js`. The `drizzle/` migration is committed so the host can apply it before deployment. The client is bundled into the Worker and served from `/app.js`; there are no browser CDN dependencies for game code. The remote Google Fonts stylesheet is optional visual polish and the UI falls back to local fonts.
 
-For local API work, use a D1 compatible Worker runtime with binding `DB` and apply the SQL in `drizzle/` before starting the Worker. A static file server alone cannot run the multiplayer API.
+After changing the schema, run `npm run db:generate` and restart the local server. The local adapter is for development; the published version runs with Cloudflare D1.
 
 ## Controls
 

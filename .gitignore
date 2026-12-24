@@ -5,3 +5,4 @@ outputs/
 .wrangler/
 apps/worker/src/client-bundle.js
 .npm-cache/
+.local/
