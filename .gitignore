@@ -4,5 +4,6 @@ outputs/
 .env*
 .wrangler/
 apps/worker/src/client-bundle.js
+apps/worker/src/preview-bundle.js
 .npm-cache/
 .local/

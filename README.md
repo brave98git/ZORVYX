@@ -9,6 +9,7 @@ A playable browser based 3D social deduction release set aboard NEXUS-09. This r
 - Server assigned private factions and roles: Crew, Infiltrator, Rogue AI, and Independent.
 - Crew tasks, sabotage, elimination, emergency meetings, discussion, voting, timed events, and server determined winners.
 - Persistent room state in D1 with revision checked writes. A guest can rejoin the same browser session after refresh.
+- A home page gameplay capture from the running Three.js scene. The in-game **Snapshot** control saves a view for players; the local development server can refresh the home image.
 
 This is an **alpha gameplay release**. Email or Google sign in, friends, rankings, payments, marketplace, subscriptions, advertisements, admin tools, and production match scaling are not implemented. The role catalog is deliberately limited; several role names currently share faction level capabilities. Training agents perform tasks only. The 3D environment uses authored procedural geometry as replaceable art, rather than production GLB assets.
 
@@ -48,6 +49,8 @@ After changing the schema, run `npm run db:generate` and restart the local serve
 ## Controls
 
 WASD or arrow keys move. E uses the nearest terminal, and M calls a meeting. On touch screens, use the directional controls and on screen action buttons. Only the room host can launch the match. Share the six character room code with other players.
+
+The client predicts local movement and reconciles it with server positions. The WebGL scene stays mounted during HUD updates, and foreground walls are translucent so the player remains visible.
 
 ## Security and operational limits
 

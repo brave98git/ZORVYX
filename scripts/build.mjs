@@ -12,6 +12,8 @@ const client = await build({
 const js = client.outputFiles.find(file => file.path.endsWith('.js'))?.text;
 if (!js) throw new Error('Client bundle missing');
 await writeFile('apps/worker/src/client-bundle.js', `export default ${JSON.stringify(js)};\n`);
+const preview = await readFile('apps/client/assets/game-preview.jpg');
+await writeFile('apps/worker/src/preview-bundle.js', `export default ${JSON.stringify(preview.toString('base64'))};\n`);
 await build({
   entryPoints: ['apps/worker/src/index.ts'], bundle: true, minify: true,
   format: 'esm', platform: 'browser', target: 'es2022',

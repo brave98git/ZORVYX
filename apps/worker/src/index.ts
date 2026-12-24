@@ -1,4 +1,5 @@
 import client from './client-bundle.js';
+import preview from './preview-bundle.js';
 import { act, advance, createRoom, makePlayer, publicState, type GameState } from '../../../packages/game/src/index';
 
 type Db = { prepare(sql: string): { bind(...args: unknown[]): { first<T>(): Promise<T | null>; run(): Promise<{ meta?: { changes?: number } }> } } };
@@ -49,13 +50,14 @@ async function mutate(db: Db, code: string, token: string, fn: (state: GameState
   throw new Error('Room is busy; retry');
 }
 
-const page = `<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#06111e"><title>PROJECT ZORVYX — NEXUS-09</title><meta name="description" content="Enter NEXUS-09, a 3D social deduction game."></head><body><div id="app"></div><script type="module" src="/app.js"></script></body></html>`;
+const page = `<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#06111e"><title>PROJECT ZORVYX — NEXUS-09</title><meta name="description" content="Enter NEXUS-09, a 3D social deduction game."></head><body><div id="app"></div><script type="module" src="/app.js?v=2"></script></body></html>`;
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     if (request.method === 'GET' && url.pathname === '/') return new Response(page, { headers: { 'content-type': 'text/html; charset=utf-8' } });
-    if (request.method === 'GET' && url.pathname === '/app.js') return new Response(client, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
+    if (request.method === 'GET' && url.pathname === '/app.js') return new Response(client, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' } });
+    if (request.method === 'GET' && url.pathname === '/game-preview.jpg') return new Response(Uint8Array.from(atob(preview), c => c.charCodeAt(0)), { headers: { 'content-type': 'image/jpeg', 'cache-control': 'no-store' } });
     if (request.method === 'GET' && url.pathname === '/api/health') return json({ ok: true, game: 'PROJECT ZORVYX', version: '0.1.0' });
     if (!url.pathname.startsWith('/api/')) return new Response('Not found', { status: 404 });
     if (!env.DB) return error('Database binding unavailable', 503);

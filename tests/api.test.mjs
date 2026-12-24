@@ -40,3 +40,12 @@ test('two clients can create, join, and see only their own roles',async()=>{
   assert.equal(lin.data.players.filter(p=>p.role).length,1);
   assert.notEqual(lin.data.selfId,started.data.selfId);
 });
+
+test('home page serves the captured gameplay image',async()=>{
+  const page=await worker.fetch(new Request('https://example.test/'),{DB:db});
+  assert.equal(page.status,200);
+  assert.match(await page.text(),/app\.js/);
+  const image=await worker.fetch(new Request('https://example.test/game-preview.jpg'),{DB:db});
+  assert.equal(image.headers.get('content-type'),'image/jpeg');
+  assert.ok((await image.arrayBuffer()).byteLength>10000);
+});

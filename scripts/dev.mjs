@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
-import { mkdir, readdir, readFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import worker from '../dist/server/index.js';
 
@@ -39,6 +39,15 @@ const server = createServer(async (incoming, outgoing) => {
   try {
     const chunks = [];
     for await (const chunk of incoming) chunks.push(chunk);
+    if (incoming.url === '/__dev/preview' && incoming.method === 'POST') {
+      const image = Buffer.concat(chunks);
+      if (incoming.headers['content-type'] !== 'image/jpeg' || image.length < 1000 || image.length > 2_000_000) {
+        outgoing.writeHead(400); outgoing.end('Invalid image'); return;
+      }
+      await mkdir('apps/client/assets', { recursive: true });
+      await writeFile('apps/client/assets/game-preview.jpg', image);
+      outgoing.writeHead(204); outgoing.end(); return;
+    }
     const request = new Request(`http://localhost:${port}${incoming.url}`, {
       method: incoming.method,
       headers: incoming.headers,
