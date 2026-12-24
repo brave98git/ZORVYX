@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { act, advance, canOccupy, createRoom, makePlayer, publicState, startMatch } from '../packages/game/src/index.ts';
+import { act, advance, canMove, canOccupy, createRoom, makePlayer, publicState, startMatch } from '../packages/game/src/index.ts';
 
 const now = 100000;
 function fixture() {
@@ -22,6 +22,7 @@ test('roles are assigned on the server and hidden from other players',()=>{
 test('movement bounds and speed are enforced',()=>{
   const state=fixture();startMatch(state,state.players[0],now);
   assert.equal(canOccupy(0,0),true);assert.equal(canOccupy(5,10),false);
+  assert.equal(canMove({x:4,z:0},{x:4,z:4}),false);
   assert.throws(()=>act(state,'p0',{kind:'move',x:100,z:0},now+100),/blocked/);
   assert.throws(()=>act(state,'p0',{kind:'move',x:20,z:0},now+100),/fast/);
   act(state,'p0',{kind:'move',x:.8,z:0},now+100);

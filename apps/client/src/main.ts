@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { STATIONS, canOccupy } from '../../../packages/game/src/index';
+import { STATIONS, canMove } from '../../../packages/game/src/index';
 import css from './style.css';
 
 const style = document.createElement('style'); style.textContent = css; document.head.append(style);
 type ViewPlayer = { id:string; name:string; x:number; z:number; alive:boolean; bot:boolean; voted:boolean; faction?:string; role?:string };
-type View = { code:string; phase:string; players:ViewPlayer[]; tasks:string[]; sabotaged:string|null; meetingEnds:number; votes:Record<string,boolean>; messages:{id:string;by:string;text:string;at:number}[]; winner:string|null; event:string|null; selfId:string; isHost:boolean; cooldown:number };
+type View = { code:string; host:string; phase:string; players:ViewPlayer[]; tasks:string[]; sabotaged:string|null; meetingEnds:number; votes:Record<string,boolean>; messages:{id:string;by:string;text:string;at:number}[]; winner:string|null; event:string|null; selfId:string; isHost:boolean; cooldown:number };
 const app = document.querySelector<HTMLDivElement>('#app')!;
 let view: View | null = null;
 let code = sessionStorage.getItem('zorvyx-code') ?? '';
@@ -13,6 +13,7 @@ let playerName = sessionStorage.getItem('zorvyx-name') ?? '';
 let busy = false; let message = ''; let scene: ReturnType<typeof makeScene> | null = null;
 let lastPhase = ''; let lastPoll = 0; let lastMove = 0; let moveBusy = false;
 let uiSignature = '';
+let meetingSignature = '';
 const keys = new Set<string>();
 
 async function api(path:string, method='GET', payload?:unknown) {
@@ -44,8 +45,19 @@ function leave() { code='';token='';view=null;scene?.destroy();scene=null;sessio
 function copyCode() { navigator.clipboard?.writeText(code).then(()=>toast('Room code copied.')).catch(()=>toast(`Room code: ${code}`)); }
 function render() {
   const phase = view?.phase ?? 'home';
+  const previousPhase = lastPhase;
   if (phase !== lastPhase && scene) { scene.destroy(); scene=null; }
   lastPhase = phase;
+  if (phase === 'meeting' && view) {
+    const signature = [view.messages.map(m=>m.id).join(','),Object.keys(view.votes).join(','),view.players.map(p=>p.alive).join(',')].join('|');
+    if (previousPhase === 'meeting' && signature === meetingSignature) {
+      const timer=document.querySelector('.meeting-top b');
+      if(timer) timer.textContent=`${Math.max(0,Math.ceil((view.meetingEnds-Date.now())/1000))}s`;
+      scene?.update(view); return;
+    }
+    meetingSignature=signature;
+    if (scene) {scene.destroy();scene=null;}
+  }
   if (phase === 'active' && view && scene) {
     const me = self(); const nearStation = STATIONS.find(s=>me&&Math.hypot(me.x-s.x,me.z-s.z)<4);
     const nearPlayer = view.players.find(p=>p.id!==me?.id&&p.alive&&me&&Math.hypot(p.x-me.x,p.z-me.z)<2.5);
@@ -138,7 +150,7 @@ function makeScene(container:HTMLElement) {
   const observer=new ResizeObserver(resize);observer.observe(container);resize();
   function frame(now:number){if(disposed)return;const dt=Math.min((now-previous)/1000,.05);previous=now;
     const me=current?.players.find(p=>p.id===current?.selfId);
-    if(me&&current?.phase==='active'&&me.alive){let dx=0,dz=0;if(keys.has('a')||keys.has('arrowleft'))dx-=1;if(keys.has('d')||keys.has('arrowright'))dx+=1;if(keys.has('w')||keys.has('arrowup'))dz-=1;if(keys.has('s')||keys.has('arrowdown'))dz+=1;if(dx||dz){const length=Math.hypot(dx,dz);const nx=me.x+dx/length*5*dt,nz=me.z+dz/length*5*dt;if(canOccupy(nx,nz)){me.x=nx;me.z=nz;}if(now-lastMove>270&&!moveBusy){lastMove=now;moveBusy=true;api('/api/action','POST',{code,action:{kind:'move',x:me.x,z:me.z}}).then((next:View)=>{if(view?.phase==='active'){view=next;current=next;render();}}).catch(()=>{}).finally(()=>moveBusy=false);}}}
+    if(me&&current?.phase==='active'&&me.alive){let dx=0,dz=0;if(keys.has('a')||keys.has('arrowleft'))dx-=1;if(keys.has('d')||keys.has('arrowright'))dx+=1;if(keys.has('w')||keys.has('arrowup'))dz-=1;if(keys.has('s')||keys.has('arrowdown'))dz+=1;if(dx||dz){const length=Math.hypot(dx,dz);const nx=me.x+dx/length*5*dt,nz=me.z+dz/length*5*dt;if(canMove(me,{x:nx,z:nz})){me.x=nx;me.z=nz;}if(now-lastMove>270&&!moveBusy){lastMove=now;moveBusy=true;api('/api/action','POST',{code,action:{kind:'move',x:me.x,z:me.z}}).then((next:View)=>{if(view?.phase==='active'){view=next;current=next;render();}}).catch(()=>{}).finally(()=>moveBusy=false);}}}
     if(current){for(const p of current.players){let mesh=playerMeshes.get(p.id);if(!mesh){mesh=makePlayer(p,p.id===current.selfId);playerMeshes.set(p.id,mesh);}mesh.visible=p.alive;mesh.position.lerp(new THREE.Vector3(p.x,0,p.z),p.id===current.selfId?1:.12);mesh.rotation.y+=p.id===current.selfId?0:dt*.15;}
       if(me){const destination=new THREE.Vector3(me.x,15,me.z+17);camera.position.lerp(destination,.07);camera.lookAt(me.x,0,me.z-2);}}
     renderer.render(world,camera);renderer.setAnimationLoop(frame);

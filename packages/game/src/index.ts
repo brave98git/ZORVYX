@@ -33,6 +33,15 @@ export function canOccupy(x: number, z: number): boolean {
   if (center === undefined) return false;
   return Math.abs(z) >= 3 && Math.abs(z) <= 14;
 }
+export function canMove(from: {x:number;z:number}, to: {x:number;z:number}): boolean {
+  const steps = Math.max(1,Math.ceil(Math.hypot(to.x-from.x,to.z-from.z)/.2));
+  for (let i=1;i<=steps;i++) {
+    const x=from.x+(to.x-from.x)*i/steps,z=from.z+(to.z-from.z)*i/steps;
+    if (!canOccupy(x,z)) return false;
+    if (Math.abs(z)>3 && Math.abs(z)<3.25 && Math.abs(x-Math.round(x/10)*10)>2.2) return false;
+  }
+  return true;
+}
 
 export function publicState(state: GameState, viewer: string) {
   const self = state.players.find(p => p.id === viewer);
@@ -59,8 +68,9 @@ function selectRole(index: number, count: number): [Faction, string] {
 export function startMatch(state: GameState, actor: Player, now: number) {
   if (state.phase !== 'lobby' || state.host !== actor.id) throw new Error('Only the host can start from the lobby');
   if (state.players.length < 5 || state.players.length > 12) throw new Error('A match needs 5–12 players');
-  const shuffled = [...state.players].sort(() => Math.random() - 0.5);
-  shuffled.forEach((p, index) => { const [faction, role] = selectRole(index, shuffled.length); p.faction = faction; p.role = role; p.alive = true; p.x = 0; p.z = 0; p.cooldown = 0; p.voted = false; });
+  const shuffled = [...state.players];
+  for (let i = shuffled.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]]; }
+  shuffled.forEach((p, index) => { const [faction, role] = selectRole(index, shuffled.length); p.faction = faction; p.role = role; p.alive = true; p.x = 0; p.z = 0; p.cooldown = 0; p.voted = false; p.lastMove = now; });
   state.phase = 'active'; state.startedAt = now; state.tasks = []; state.sabotaged = null; state.winner = null; state.messages = [];
   state.updatedAt = now;
 }
@@ -134,7 +144,7 @@ export function act(state: GameState, actorId: string, action: Action, now: numb
   if (state.phase !== 'active' || !actor.alive) throw new Error('Action unavailable');
   if (action.kind === 'move') {
     const x = Number(action.x), z = Number(action.z);
-    if (!canOccupy(x,z)) throw new Error('Movement blocked');
+    if (!canMove(actor,{x,z})) throw new Error('Movement blocked');
     const max = Math.max(0.9, Math.min(3.2, (now - actor.lastMove) * 0.007));
     if (distance(actor, {x,z}) > max) throw new Error('Movement too fast');
     actor.x = x; actor.z = z; actor.lastMove = now; return;
