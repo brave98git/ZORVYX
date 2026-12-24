@@ -1,0 +1,42 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import worker from '../dist/server/index.js';
+
+class MemoryDb {
+  rows=new Map();
+  prepare(sql) {
+    return { bind: (...args)=>({
+      first: async()=>{const row=this.rows.get(args[0]);return row?{state:row.state,revision:row.revision}:null;},
+      run: async()=>{
+        if(sql.startsWith('INSERT')){if(this.rows.has(args[0]))throw Error('collision');this.rows.set(args[0],{state:args[1],revision:0});return {meta:{changes:1}};}
+        const row=this.rows.get(args[1]);if(!row||row.revision!==args[2])return {meta:{changes:0}};
+        row.state=args[0];row.revision++;return {meta:{changes:1}};
+      }
+    })};
+  }
+}
+const db=new MemoryDb();
+async function request(path,method='GET',payload,token='') {
+  const response=await worker.fetch(new Request(`https://example.test${path}`,{method,headers:{'content-type':'application/json',...(token?{authorization:`Bearer ${token}`}:{})},body:payload?JSON.stringify(payload):undefined}),{DB:db});
+  return {status:response.status,data:await response.json()};
+}
+
+test('two clients can create, join, and see only their own roles',async()=>{
+  const first=await request('/api/rooms','POST',{name:'Ada'});
+  assert.equal(first.status,201);
+  const {code,token}=first.data;
+  const second=await request('/api/rooms/join','POST',{code,name:'Lin'});
+  assert.equal(second.status,200);
+  assert.equal(second.data.state.players.length,2);
+  assert.ok(!('token' in second.data.state.players[0]));
+  const unauthorized=await request(`/api/room?code=${code}`);
+  assert.notEqual(unauthorized.status,200);
+  for(let i=0;i<3;i++) await request('/api/action','POST',{code,action:{kind:'add-bot'}},token);
+  const started=await request('/api/action','POST',{code,action:{kind:'start'}},token);
+  assert.equal(started.status,200);
+  assert.equal(started.data.phase,'active');
+  assert.equal(started.data.players.filter(p=>p.role).length,1);
+  const lin=await request(`/api/room?code=${code}`,'GET',undefined,second.data.token);
+  assert.equal(lin.data.players.filter(p=>p.role).length,1);
+  assert.notEqual(lin.data.selfId,started.data.selfId);
+});

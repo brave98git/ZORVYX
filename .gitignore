@@ -1,0 +1,7 @@
+node_modules/
+dist/
+outputs/
+.env*
+.wrangler/
+apps/worker/src/client-bundle.js
+.npm-cache/

@@ -1,0 +1,102 @@
+import client from './client-bundle.js';
+import { act, advance, createRoom, makePlayer, publicState, type GameState } from '../../../packages/game/src/index';
+
+type Db = { prepare(sql: string): { bind(...args: unknown[]): { first<T>(): Promise<T | null>; run(): Promise<{ meta?: { changes?: number } }> } } };
+type Env = { DB: Db };
+const headers = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' };
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers });
+const error = (message: string, status = 400) => json({ error: message }, status);
+
+async function body(request: Request) {
+  const size = Number(request.headers.get('content-length') ?? 0);
+  if (size > 4096) throw new Error('Request too large');
+  const value = await request.json() as Record<string, unknown>;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid request');
+  return value;
+}
+function nameOf(value: unknown) {
+  const name = String(value ?? '').trim().replace(/[^\p{L}\p{N} _-]/gu, '').slice(0, 20);
+  if (name.length < 2) throw new Error('Name must be 2–20 characters');
+  return name;
+}
+function codeOf(value: unknown) {
+  const code = String(value ?? '').toUpperCase().trim();
+  if (!/^[A-Z0-9]{6}$/.test(code)) throw new Error('Enter a six-character room code');
+  return code;
+}
+function tokenOf(request: Request) { return request.headers.get('authorization')?.replace(/^Bearer\s+/i, '') ?? ''; }
+async function load(db: Db, code: string) {
+  const row = await db.prepare('SELECT state, revision FROM rooms WHERE code = ?').bind(code).first<{state:string;revision:number}>();
+  if (!row) throw new Error('Room not found');
+  return { state: JSON.parse(row.state) as GameState, revision: row.revision };
+}
+async function save(db: Db, state: GameState, revision: number) {
+  const result = await db.prepare('UPDATE rooms SET state = ?, revision = revision + 1 WHERE code = ? AND revision = ?')
+    .bind(JSON.stringify(state), state.code, revision).run();
+  return (result.meta?.changes ?? 0) === 1;
+}
+async function mutate(db: Db, code: string, token: string, fn: (state: GameState, id: string) => void) {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const { state, revision } = await load(db, code);
+    const actor = state.players.find(p => p.token === token && !p.bot);
+    if (!actor) throw new Error('Session expired or not in room');
+    const now = Date.now();
+    advance(state, now);
+    fn(state, actor.id);
+    state.updatedAt = now;
+    if (await save(db, state, revision)) return publicState(state, actor.id);
+  }
+  throw new Error('Room is busy; retry');
+}
+
+const page = `<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#06111e"><title>PROJECT ZORVYX — NEXUS-09</title><meta name="description" content="Enter NEXUS-09, a 3D social deduction game."></head><body><div id="app"></div><script type="module" src="/app.js"></script></body></html>`;
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const url = new URL(request.url);
+    if (request.method === 'GET' && url.pathname === '/') return new Response(page, { headers: { 'content-type': 'text/html; charset=utf-8' } });
+    if (request.method === 'GET' && url.pathname === '/app.js') return new Response(client, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
+    if (request.method === 'GET' && url.pathname === '/api/health') return json({ ok: true, game: 'PROJECT ZORVYX', version: '0.1.0' });
+    if (!url.pathname.startsWith('/api/')) return new Response('Not found', { status: 404 });
+    if (!env.DB) return error('Database binding unavailable', 503);
+    try {
+      if (request.method === 'POST' && url.pathname === '/api/rooms') {
+        const data = await body(request);
+        const player = makePlayer(crypto.randomUUID(), crypto.randomUUID(), nameOf(data.name), Date.now());
+        for (let i = 0; i < 6; i++) {
+          const code = Array.from(crypto.getRandomValues(new Uint8Array(6)), n => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[n % 32]).join('');
+          const state = createRoom(code, player, Date.now());
+          try {
+            await env.DB.prepare('INSERT INTO rooms (code,state,revision,created_at) VALUES (?,?,0,?)').bind(code, JSON.stringify(state), Date.now()).run();
+            return json({ code, token: player.token, state: publicState(state, player.id) }, 201);
+          } catch { /* retry collision */ }
+        }
+        return error('Could not create room', 503);
+      }
+      if (request.method === 'POST' && url.pathname === '/api/rooms/join') {
+        const data = await body(request); const code = codeOf(data.code); const name = nameOf(data.name);
+        const token = crypto.randomUUID(); const player = makePlayer(crypto.randomUUID(), token, name, Date.now());
+        for (let attempt = 0; attempt < 5; attempt++) {
+          const { state, revision } = await load(env.DB, code);
+          if (state.phase !== 'lobby') throw new Error('This match has already started');
+          if (state.players.length >= 12) throw new Error('Room is full');
+          if (state.players.some(p => p.name.toLowerCase() === name.toLowerCase())) throw new Error('Name is already used in this room');
+          state.players.push(player);
+          if (await save(env.DB, state, revision)) return json({ code, token, state: publicState(state, player.id) });
+        }
+        return error('Room is busy; retry', 409);
+      }
+      if (request.method === 'GET' && url.pathname === '/api/room') {
+        const code = codeOf(url.searchParams.get('code')); const token = tokenOf(request);
+        return json(await mutate(env.DB, code, token, () => {}));
+      }
+      if (request.method === 'POST' && url.pathname === '/api/action') {
+        const data = await body(request); const code = codeOf(data.code); const token = tokenOf(request);
+        const action = data.action;
+        if (!action || typeof action !== 'object' || Array.isArray(action)) throw new Error('Invalid action');
+        return json(await mutate(env.DB, code, token, (state, id) => act(state, id, action as {kind:string}, Date.now())));
+      }
+      return error('Endpoint not found', 404);
+    } catch (cause) { return error(cause instanceof Error ? cause.message : 'Request failed', 400); }
+  }
+};
