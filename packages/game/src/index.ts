@@ -13,7 +13,11 @@ export const STATIONS = [
 
 export type Faction = 'crew' | 'infiltrator' | 'rogue-ai' | 'independent';
 export type Phase = 'lobby' | 'active' | 'meeting' | 'ended';
-export type Player = { id: string; token: string; name: string; x: number; z: number; alive: boolean; bot?: boolean; faction?: Faction; role?: string; lastMove: number; cooldown: number; voted?: boolean; disconnected?: boolean };
+export const FACES = ['smile', 'wink', 'silly', 'cool', 'surprised'] as const;
+export const SUIT_COLORS = ['sunny', 'pink', 'mint', 'blue', 'purple'] as const;
+export type Face = typeof FACES[number];
+export type SuitColor = typeof SUIT_COLORS[number];
+export type Player = { id: string; token: string; name: string; x: number; z: number; alive: boolean; bot?: boolean; face?: Face; suitColor?: SuitColor; faction?: Faction; role?: string; lastMove: number; cooldown: number; voted?: boolean; disconnected?: boolean };
 export type Message = { id: string; by: string; text: string; at: number };
 export type GameState = { code: string; host: string; phase: Phase; players: Player[]; tasks: string[]; sabotaged: string | null; meetingEnds: number; votes: Record<string, string>; messages: Message[]; winner: string | null; event: string | null; eventEnds: number; startedAt: number; updatedAt: number };
 export type Action = { kind: string; x?: number; z?: number; station?: string; target?: string; text?: string };
@@ -22,8 +26,8 @@ export function createRoom(code: string, player: Player, now: number): GameState
   return { code, host: player.id, phase: 'lobby', players: [player], tasks: [], sabotaged: null, meetingEnds: 0, votes: {}, messages: [], winner: null, event: null, eventEnds: 0, startedAt: 0, updatedAt: now };
 }
 
-export function makePlayer(id: string, token: string, name: string, now: number, bot = false): Player {
-  return { id, token, name: name.trim().slice(0, 20), x: 0, z: 0, alive: true, lastMove: now, cooldown: 0, bot };
+export function makePlayer(id: string, token: string, name: string, now: number, bot = false, face: Face = 'smile', suitColor: SuitColor = 'sunny'): Player {
+  return { id, token, name: name.trim().slice(0, 20), x: 0, z: 0, alive: true, lastMove: now, cooldown: 0, bot, face, suitColor };
 }
 
 export function canOccupy(x: number, z: number): boolean {
@@ -47,7 +51,7 @@ export function publicState(state: GameState, viewer: string) {
   const self = state.players.find(p => p.id === viewer);
   return {
     ...state,
-    players: state.players.map(p => ({ id: p.id, name: p.name, x: p.x, z: p.z, alive: p.alive, bot: !!p.bot, voted: !!p.voted,
+    players: state.players.map(p => ({ id: p.id, name: p.name, x: p.x, z: p.z, alive: p.alive, bot: !!p.bot, face: p.face ?? 'smile', suitColor: p.suitColor ?? 'sunny', voted: !!p.voted,
       ...(p.id === viewer || state.phase === 'ended' ? { faction: p.faction, role: p.role } : {}) })),
     votes: Object.fromEntries(Object.entries(state.votes).map(([id]) => [id, true])),
     selfId: viewer,
@@ -70,7 +74,7 @@ export function startMatch(state: GameState, actor: Player, now: number) {
   if (state.players.length < 5 || state.players.length > 12) throw new Error('A match needs 5–12 players');
   const shuffled = [...state.players];
   for (let i = shuffled.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]]; }
-  shuffled.forEach((p, index) => { const [faction, role] = selectRole(index, shuffled.length); p.faction = faction; p.role = role; p.alive = true; p.x = 0; p.z = 0; p.cooldown = 0; p.voted = false; p.lastMove = now; });
+  shuffled.forEach((p, index) => { const [faction, role] = selectRole(index, shuffled.length); p.faction = faction; p.role = role; p.alive = true; p.x = ((index % 6) - (Math.min(shuffled.length,6)-1)/2)*1.15; p.z = Math.floor(index/6)*1.2-.6; p.cooldown = 0; p.voted = false; p.lastMove = now; });
   state.phase = 'active'; state.startedAt = now; state.tasks = []; state.sabotaged = null; state.winner = null; state.messages = [];
   state.updatedAt = now;
 }

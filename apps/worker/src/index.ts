@@ -1,6 +1,6 @@
 import client from './client-bundle.js';
 import preview from './preview-bundle.js';
-import { act, advance, createRoom, makePlayer, publicState, type GameState } from '../../../packages/game/src/index';
+import { act, advance, createRoom, FACES, makePlayer, publicState, SUIT_COLORS, type Face, type GameState, type SuitColor } from '../../../packages/game/src/index';
 
 type Db = { prepare(sql: string): { bind(...args: unknown[]): { first<T>(): Promise<T | null>; run(): Promise<{ meta?: { changes?: number } }> } } };
 type Env = { DB: Db };
@@ -25,6 +25,8 @@ function codeOf(value: unknown) {
   if (!/^[A-Z0-9]{6}$/.test(code)) throw new Error('Enter a six-character room code');
   return code;
 }
+function faceOf(value: unknown): Face { return FACES.includes(value as Face) ? value as Face : 'smile'; }
+function suitColorOf(value: unknown): SuitColor { return SUIT_COLORS.includes(value as SuitColor) ? value as SuitColor : 'sunny'; }
 function tokenOf(request: Request) { return request.headers.get('authorization')?.replace(/^Bearer\s+/i, '') ?? ''; }
 async function load(db: Db, code: string) {
   const row = await db.prepare('SELECT state, revision FROM rooms WHERE code = ?').bind(code).first<{state:string;revision:number}>();
@@ -64,7 +66,7 @@ export default {
     try {
       if (request.method === 'POST' && url.pathname === '/api/rooms') {
         const data = await body(request);
-        const player = makePlayer(crypto.randomUUID(), crypto.randomUUID(), nameOf(data.name), Date.now());
+        const player = makePlayer(crypto.randomUUID(), crypto.randomUUID(), nameOf(data.name), Date.now(), false, faceOf(data.face), suitColorOf(data.suitColor));
         for (let i = 0; i < 6; i++) {
           const code = Array.from(crypto.getRandomValues(new Uint8Array(6)), n => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[n % 32]).join('');
           const state = createRoom(code, player, Date.now());
@@ -77,7 +79,7 @@ export default {
       }
       if (request.method === 'POST' && url.pathname === '/api/rooms/join') {
         const data = await body(request); const code = codeOf(data.code); const name = nameOf(data.name);
-        const token = crypto.randomUUID(); const player = makePlayer(crypto.randomUUID(), token, name, Date.now());
+        const token = crypto.randomUUID(); const player = makePlayer(crypto.randomUUID(), token, name, Date.now(), false, faceOf(data.face), suitColorOf(data.suitColor));
         for (let attempt = 0; attempt < 5; attempt++) {
           const { state, revision } = await load(env.DB, code);
           if (state.phase !== 'lobby') throw new Error('This match has already started');

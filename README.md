@@ -9,7 +9,8 @@ A playable browser based 3D social deduction release set aboard NEXUS-09. This r
 - Server assigned private factions and roles: Crew, Infiltrator, Rogue AI, and Independent.
 - Crew tasks, sabotage, elimination, emergency meetings, discussion, voting, timed events, and server determined winners.
 - Persistent room state in D1 with revision checked writes. A guest can rejoin the same browser session after refresh.
-- A home page gameplay capture from the running Three.js scene. The in-game **Snapshot** control saves a view for players; the local development server can refresh the home image.
+- A home page gameplay capture from the running Three.js scene. The in-game **Save Photo** control saves a view for players; the local development server can refresh the home image.
+- Five funny face choices and five suit colours, shown in the lobby and on the 3D stickman characters.
 
 This is an **alpha gameplay release**. Email or Google sign in, friends, rankings, payments, marketplace, subscriptions, advertisements, admin tools, and production match scaling are not implemented. The role catalog is deliberately limited; several role names currently share faction level capabilities. Training agents perform tasks only. The 3D environment uses authored procedural geometry as replaceable art, rather than production GLB assets.
 

@@ -25,8 +25,9 @@ test('movement bounds and speed are enforced',()=>{
   assert.equal(canMove({x:4,z:0},{x:4,z:4}),false);
   assert.throws(()=>act(state,'p0',{kind:'move',x:100,z:0},now+100),/blocked/);
   assert.throws(()=>act(state,'p0',{kind:'move',x:20,z:0},now+100),/fast/);
-  act(state,'p0',{kind:'move',x:.8,z:0},now+100);
-  assert.equal(state.players[0].x,.8);
+  const startX=state.players[0].x;
+  act(state,'p0',{kind:'move',x:startX+.8,z:state.players[0].z},now+100);
+  assert.equal(state.players[0].x,startX+.8);
 });
 test('task completion and sabotage are role and proximity checked',()=>{
   const state=fixture();startMatch(state,state.players[0],now);

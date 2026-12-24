@@ -22,12 +22,13 @@ async function request(path,method='GET',payload,token='') {
 }
 
 test('two clients can create, join, and see only their own roles',async()=>{
-  const first=await request('/api/rooms','POST',{name:'Ada'});
+  const first=await request('/api/rooms','POST',{name:'Ada',face:'silly',suitColor:'pink'});
   assert.equal(first.status,201);
   const {code,token}=first.data;
-  const second=await request('/api/rooms/join','POST',{code,name:'Lin'});
+  const second=await request('/api/rooms/join','POST',{code,name:'Lin',face:'cool',suitColor:'mint'});
   assert.equal(second.status,200);
   assert.equal(second.data.state.players.length,2);
+  assert.deepEqual(second.data.state.players.map(p=>[p.face,p.suitColor]),[['silly','pink'],['cool','mint']]);
   assert.ok(!('token' in second.data.state.players[0]));
   const unauthorized=await request(`/api/room?code=${code}`);
   assert.notEqual(unauthorized.status,200);
