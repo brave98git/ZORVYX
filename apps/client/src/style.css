@@ -20,3 +20,9 @@
 @media(max-width:1100px){.game-top .top-center{display:none}.game-top .room-chip{font-size:11px;padding:8px}.game-left{width:195px}.game-right{width:260px}.controls-hint{font-size:10px}}
 @media(max-width:900px){.game-top #cards-toggle{display:inline-block}.game-right{display:none;top:72px;bottom:72px;right:10px;width:min(330px,calc(100vw - 20px));max-height:calc(100dvh - 150px);z-index:4;background:#203647f2;padding:8px;border:1px solid #c4bbab;border-radius:12px}.game-right.open{display:flex}.game-left{top:76px;left:10px;width:165px}.puzzle-box p{display:none}.game-bottom .controls-hint{display:none}}
 @media(max-width:600px){.game-top{gap:4px}.game-top .brand span:last-child{display:none}.game-top .top-actions{overflow:auto}.game-top #capture,.game-top #room{display:none}.game-top .room-chip{white-space:nowrap}.game-left{width:138px}.puzzle-grid{padding:3px}.touch-controls{bottom:18px}.game-bottom{display:none}.trade-request{top:auto;bottom:18px;width:calc(100% - 20px);left:10px;transform:none}.key-guide{grid-template-columns:1fr}.modal-card{padding:22px}}
+.game-right{overscroll-behavior:contain;scrollbar-width:auto;scrollbar-color:#e8c18a #213749}
+.game-right::-webkit-scrollbar{width:11px}
+.game-right::-webkit-scrollbar-track{background:#213749;border-radius:10px}
+.game-right::-webkit-scrollbar-thumb{background:#e8c18a;border:2px solid #213749;border-radius:10px}
+.side-jump{width:100%;margin-top:12px;padding:9px 12px;border:1px solid #e6bf86;border-radius:7px;background:#38566a;color:#ffe5bc;font:700 13px 'Barlow Condensed',Arial,sans-serif;letter-spacing:.1em}
+.side-jump:hover{background:#4b6e80}

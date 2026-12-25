@@ -28,10 +28,26 @@ async function api(path:string,method='GET',payload?:unknown){
   const response=await fetch(path,{method,headers:{'content-type':'application/json',...(token?{authorization:`Bearer ${token}`}:{})},body:payload?JSON.stringify(payload):undefined});
   const data=await response.json();if(!response.ok)throw new Error(data.error??'Please try again');return data;
 }
+function hudKey(state:View){
+  if(state.phase!=='active')return state.phase;
+  const me=state.players.find(player=>player.id===state.selfId);
+  if(!me)return 'missing-player';
+  const room=STATIONS.find(station=>Math.hypot(me.x-station.x,me.z-station.z)<4);
+  const nearby=state.players.filter(player=>player.id!==me.id&&Math.hypot(me.x-player.x,me.z-player.z)<3.5);
+  return JSON.stringify({
+    cards:me.cards,goal:me.goal,room:room?.id,
+    pile:room?state.roomCards[room.id]:null,
+    nearby:nearby.map(player=>({id:player.id,name:player.name,cards:player.cards})),
+    trades:state.trades
+  });
+}
 function acceptState(next:View){
+  const oldKey=view?.phase==='active'?hudKey(view):null;
   const local=self(),incoming=next.players.find(player=>player.id===next.selfId);
   if(!reconcileOnNext&&view?.phase==='active'&&next.phase==='active'&&local&&incoming&&Math.hypot(local.x-incoming.x,local.z-incoming.z)<2.6){incoming.x=local.x;incoming.z=local.z;}
-  reconcileOnNext=false;view=next;render();
+  reconcileOnNext=false;view=next;
+  if(scene&&next.phase==='active'&&oldKey===hudKey(next)){scene.update(next);updateMinimap();}
+  else render();
 }
 async function action(kind:string,extra:Record<string,unknown>={}){
   if(!view||busy)return;busy=true;
@@ -82,7 +98,13 @@ function puzzleHtml(goal:StationId,cards:Card[]){
   return `<div class="puzzle-grid">${([0,1,2,3] as const).map(piece=>{const card=cards.find(item=>item.painting===goal&&item.piece===piece);return `<div class="puzzle-piece ${card?'found':''}" ${card?`style="${cardArt(card)}"`:''}><span>${card?'':`?`}</span></div>`;}).join('')}</div>`;
 }
 function miniMapHtml(){
-  const me=self();return `<div id="minimap"><div class="mini-hall"></div>${STATIONS.map(station=>`<div class="mini-room" style="left:${((station.x+24)/48)*100}%;top:${((station.z+15)/30)*100}%;--room-color:#${station.color.toString(16).padStart(6,'0')}" title="${escape(station.name)}"></div>`).join('')}${view!.players.map(player=>`<div class="mini-player ${player.id===me?.id?'self':''}" style="left:${((player.x+24)/48)*100}%;top:${((player.z+15)/30)*100}%"></div>`).join('')}</div>`;
+  const me=self();return `<div id="minimap"><div class="mini-hall"></div>${STATIONS.map(station=>`<div class="mini-room" style="left:${((station.x+24)/48)*100}%;top:${((station.z+15)/30)*100}%;--room-color:#${station.color.toString(16).padStart(6,'0')}" title="${escape(station.name)}"></div>`).join('')}${view!.players.map(player=>`<div class="mini-player ${player.id===me?.id?'self':''}" data-player-id="${escape(player.id)}" style="left:${((player.x+24)/48)*100}%;top:${((player.z+15)/30)*100}%"></div>`).join('')}</div>`;
+}
+function updateMinimap(){
+  document.querySelectorAll<HTMLElement>('.mini-player[data-player-id]').forEach(marker=>{
+    const player=view?.players.find(item=>item.id===marker.dataset.playerId);
+    if(player){marker.style.left=`${((player.x+24)/48)*100}%`;marker.style.top=`${((player.z+15)/30)*100}%`;}
+  });
 }
 function renderHud(){
   if(!view||view.phase!=='active'||!scene)return;
@@ -94,7 +116,24 @@ function renderHud(){
   const pile=room?view.roomCards[room.id]??[]:[];
   const progress=me.goal?new Set(me.cards.filter(card=>card.painting===me.goal).map(card=>card.piece)).size:0;
   const hud=document.querySelector<HTMLElement>('#hud')!;
+  const previousRightScroll=hud.querySelector<HTMLElement>('.game-right')?.scrollTop??0;
   hud.innerHTML=`<div class="game-top"><div class="brand"><span class="brand-mark">Z</span><span>ART DISTRICT</span></div><div class="top-center"><span class="status-dot"></span>FIND YOUR PAINTING</div><div class="top-actions"><button id="help" class="room-chip">KEYS ?</button><button id="cards-toggle" class="room-chip">CARDS ${me.cards.length}</button><button id="fov" class="room-chip">FOV ${scene.fov()}°</button><button id="overview" class="room-chip">${scene.isOverview()?'BACK TO PLAYER':'SEE FULL MAP'}</button><button id="capture" class="room-chip">SAVE PHOTO</button><button id="room" class="room-chip">ROOM ${escape(code)}</button></div></div><div class="game-left"><div class="hud-box"><div class="hud-heading">DISTRICT MAP</div>${miniMapHtml()}</div><div class="hud-box puzzle-box"><div class="hud-heading">YOUR PICTURE <span>${progress}/4</span></div>${me.goal?puzzleHtml(me.goal,me.cards):''}<p>Collect all four matching pieces. Then find this painting in a room.</p></div></div><div class="game-right ${cardsOpen?'open':''}"><div class="hud-box hand-box"><div class="hud-heading">YOUR CARDS <span>${me.cards.length}/${view.handLimit}</span></div><div class="card-grid">${me.cards.map(card=>cardButton(card,'hand')).join('')}</div><p>Select a card to drop or trade it.</p></div>${room?`<div class="hud-box room-box"><div class="hud-heading">${escape(room.name)}</div><div class="room-picture"><img src="${paintingUrl(room.id)}" alt="Painting at ${escape(room.name)}"><div><strong>Room painting</strong><span>Compare with your picture</span></div></div><div class="room-actions"><button id="inspect" class="secondary">VIEW PAINTING</button><button id="claim" class="primary" ${progress<4?'disabled':''}>CLAIM MATCH</button></div><div class="hud-heading">CARDS HERE <span>${pile.length}</span></div><div class="card-grid pile-grid">${pile.slice(0,8).map(card=>cardButton(card,'pile')).join('')}</div>${pile.length>8?'<small>More cards here. Collect to see the next ones.</small>':''}${selectedCardId?'<button id="drop" class="text-button">DROP SELECTED CARD HERE</button>':''}</div>`:''}${trader?`<div class="hud-box trade-box"><div class="hud-heading">TRADE WITH ${escape(trader.name)}</div><div class="trader-list">${near.map(player=>`<button data-trader="${player.id}" class="${player.id===trader.id?'selected':''}">${escape(player.name)}</button>`).join('')}</div><div class="card-grid trade-grid">${trader.cards.map(card=>cardButton(card,'trade')).join('')}</div><button id="trade" class="primary" ${!selectedCardId||!selectedTakeId?'disabled':''}>OFFER SWAP</button><p>Select your card and one of their cards. Computer players swap straight away.</p></div>`:''}</div><div class="game-bottom"><div class="controls-hint"><b>WASD</b> WALK <span>•</span> <b>DRAG</b> LOOK <span>•</span> <b>WHEEL</b> ZOOM <span>•</span> <b>E</b> PICK CARD <span>•</span> <b>F</b> CLAIM <span>•</span> <b>V</b> MAP <span>•</span> <b>?</b> ALL KEYS</div></div><div class="touch-controls"><button data-key="w">▲</button><div><button data-key="a">◀</button><button data-key="s">▼</button><button data-key="d">▶</button></div></div>${view.trades.map(trade=>{const from=view!.players.find(player=>player.id===trade.from),to=view!.players.find(player=>player.id===trade.to);return `<div class="trade-request"><b>${trade.to===me.id?`${escape(from?.name)} wants to swap cards`:`Waiting for ${escape(to?.name)} to reply`}</b><div>${trade.to===me.id?'<button class="primary" data-accept="'+trade.id+'">ACCEPT</button>':''}<button class="secondary" data-decline="${trade.id}">${trade.to===me.id?'DECLINE':'CANCEL'}</button></div></div>`;}).join('')}${helpOpen?`<div class="game-modal"><div class="modal-card"><button class="modal-close" id="close-modal">×</button><h2>GAME KEYS</h2><div class="key-guide"><span><kbd>W A S D</kbd> Walk</span><span><kbd>Drag mouse</kbd> Look around</span><span><kbd>Wheel</kbd> Zoom</span><span><kbd>V</kbd> Full map</span><span><kbd>E</kbd> Pick a card nearby</span><span><kbd>1–8</kbd> Select your card</span><span><kbd>F</kbd> Claim a painting</span><span><kbd>?</kbd> Show keys</span><span><kbd>Esc</kbd> Close</span></div><p>Collect four pieces of the same picture. Trade with nearby players. Find the room that has your completed painting.</p></div></div>`:''}${inspectOpen?`<div class="game-modal"><div class="modal-card painting-modal"><button class="modal-close" id="close-modal">×</button><h2>${escape(STATIONS.find(station=>station.id===inspectOpen)?.name)}</h2><img src="${paintingUrl(inspectOpen)}" alt="Full painting in the room"><p>Compare this painting with the four pieces on your board.</p></div></div>`:''}`;
+  const rightPanel=hud.querySelector<HTMLElement>('.game-right')!;
+  rightPanel.scrollTop=previousRightScroll;
+  rightPanel.addEventListener('wheel',event=>{
+    event.preventDefault();
+    event.stopPropagation();
+    rightPanel.scrollTop+=event.deltaY*(event.deltaMode===1?16:event.deltaMode===2?rightPanel.clientHeight:1);
+  },{passive:false});
+  const lowerPanel=rightPanel.querySelector<HTMLElement>('.room-box,.trade-box');
+  if(lowerPanel){
+    const jump=document.createElement('button');
+    jump.className='side-jump';
+    jump.type='button';
+    jump.textContent=room?'ROOM CARDS ↓':'TRADE CARDS ↓';
+    rightPanel.querySelector('.hand-box')?.append(jump);
+    jump.addEventListener('click',()=>rightPanel.scrollTo({top:lowerPanel.getBoundingClientRect().top-rightPanel.getBoundingClientRect().top+rightPanel.scrollTop-12,behavior:'smooth'}));
+  }
   hud.querySelector('#help')?.addEventListener('click',()=>{helpOpen=!helpOpen;renderHud();});
   hud.querySelector('#cards-toggle')?.addEventListener('click',()=>{cardsOpen=!cardsOpen;renderHud();});
   hud.querySelector('#fov')?.addEventListener('click',()=>{scene?.cycleFov();renderHud();});
@@ -182,26 +221,40 @@ function makeScene(container:HTMLElement){
     }
     box(station.x,1,station.z+side*8.9,3.6,.1,.1,accent);
   }
-  const limbGeometry=new THREE.CylinderGeometry(1,1,1,8),headGeometry=new THREE.SphereGeometry(1,12,10);
+  const limbGeometry=new THREE.CylinderGeometry(1,1,1,10),headGeometry=new THREE.SphereGeometry(1,18,14);
   const meshes=new Map<string,THREE.Group>();
   function avatar(player:ViewPlayer,isSelf:boolean){
-    const group=new THREE.Group(),color=player.bot?0xe0e4df:suitHex[player.suitColor];
-    const suit=new THREE.MeshStandardMaterial({color,roughness:.42,metalness:.25});
-    const joint=(radius:number,x:number,y:number,parent:THREE.Group)=>{const mesh=new THREE.Mesh(headGeometry,suit);mesh.scale.setScalar(radius);mesh.position.set(x,y,0);parent.add(mesh);};
-    const rod=(radius:number,length:number,y:number,parent:THREE.Group)=>{const mesh=new THREE.Mesh(limbGeometry,suit);mesh.scale.set(radius,length,radius);mesh.position.y=y;parent.add(mesh);};
-    joint(.29,0,2.18,group);rod(.105,.78,1.47,group);
+    const group=new THREE.Group();
+    const botNumber=Number(player.name.match(/\d+/)?.[0]??0);
+    const botColours=[0xd87d69,0x5b9c91,0xb486c1,0xd4a456,0x6c91be];
+    const shirt=new THREE.MeshStandardMaterial({color:player.bot?botColours[(botNumber-1+botColours.length)%botColours.length]:suitHex[player.suitColor],roughness:.86});
+    const skinTones=[0xd9a77e,0xb97b57,0xe9bd94,0x8f5f46,0xc58d6a];
+    const skin=new THREE.MeshStandardMaterial({color:skinTones[player.bot?botNumber%skinTones.length:player.name.length%skinTones.length],roughness:1});
+    const trousers=new THREE.MeshStandardMaterial({color:0x334650,roughness:.94});
+    const shoes=new THREE.MeshStandardMaterial({color:0x282d32,roughness:.96});
+    const hair=new THREE.MeshStandardMaterial({color:[0x272523,0x473527,0x2e302e,0x5a392b][(botNumber+player.name.length)%4],roughness:1});
+    const clothLine=new THREE.MeshStandardMaterial({color:0xe9d9c0,roughness:.9});
+    const joint=(radius:number,x:number,y:number,parent:THREE.Group,mat:THREE.Material)=>{const mesh=new THREE.Mesh(headGeometry,mat);mesh.scale.setScalar(radius);mesh.position.set(x,y,0);parent.add(mesh);};
+    const rod=(radius:number,length:number,y:number,parent:THREE.Group,mat:THREE.Material)=>{const mesh=new THREE.Mesh(limbGeometry,mat);mesh.scale.set(radius,length,radius);mesh.position.y=y;parent.add(mesh);};
+    const head=new THREE.Mesh(headGeometry,skin);head.scale.set(.31,.34,.3);head.position.y=2.23;group.add(head);
+    const hairCap=new THREE.Mesh(headGeometry,hair);hairCap.scale.set(.32,.15,.3);hairCap.position.set(0,2.49,.025);group.add(hairCap);
+    const fringe=new THREE.Mesh(new THREE.BoxGeometry(.48,.105,.12),hair);fringe.position.set(0,2.49,-.25);group.add(fringe);
+    const neck=new THREE.Mesh(new THREE.CylinderGeometry(.095,.095,.14,10),skin);neck.position.y=1.88;group.add(neck);
+    const torso=new THREE.Mesh(new THREE.CylinderGeometry(.2,.25,.68,10),shirt);torso.position.y=1.55;group.add(torso);
+    const collar=new THREE.Mesh(new THREE.CylinderGeometry(.15,.18,.08,10),clothLine);collar.position.y=1.91;group.add(collar);
+    const belt=new THREE.Mesh(new THREE.CylinderGeometry(.245,.245,.075,10),trousers);belt.position.y=1.18;group.add(belt);
     const limbs=[new THREE.Group(),new THREE.Group(),new THREE.Group(),new THREE.Group()];
-    for(let i=0;i<2;i++){const arm=limbs[i];arm.position.set(i===0?-.2:.2,1.76,0);rod(.075,.72,-.36,arm);joint(.09,0,-.72,arm);arm.rotation.z=i===0?-.2:.2;group.add(arm);}
-    for(let i=2;i<4;i++){const leg=limbs[i];leg.position.set(i===2?-.13:.13,1.04,0);rod(.09,.84,-.42,leg);joint(.11,0,-.83,leg);group.add(leg);}
-    const visor=new THREE.Mesh(new THREE.CircleGeometry(.245,20),new THREE.MeshBasicMaterial({color:0x203b49}));visor.scale.y=.78;visor.position.set(0,2.18,-.275);visor.rotation.y=Math.PI;group.add(visor);
+    for(let i=0;i<2;i++){const arm=limbs[i];arm.position.set(i===0?-.29:.29,1.81,0);joint(.105,0,0,arm,shirt);rod(.075,.47,-.28,arm,shirt);rod(.058,.22,-.62,arm,skin);joint(.08,0,-.75,arm,skin);arm.rotation.z=i===0?-.14:.14;group.add(arm);}
+    for(let i=2;i<4;i++){const leg=limbs[i];leg.position.set(i===2?-.13:.13,1.16,0);rod(.105,.78,-.39,leg,trousers);const shoe=new THREE.Mesh(new THREE.BoxGeometry(.22,.13,.37),shoes);shoe.position.set(0,-.84,-.09);leg.add(shoe);group.add(leg);}
     const faceCanvas=document.createElement('canvas');faceCanvas.width=128;faceCanvas.height=128;const ctx=faceCanvas.getContext('2d')!;
-    ctx.strokeStyle='#d9f7ef';ctx.fillStyle='#d9f7ef';ctx.lineWidth=8;ctx.lineCap='round';
-    const eye=(x:number,closed=false)=>{ctx.beginPath();if(closed){ctx.moveTo(x-8,48);ctx.quadraticCurveTo(x,55,x+8,48);ctx.stroke();}else{ctx.arc(x,48,6,0,Math.PI*2);ctx.fill();}};
-    eye(43,player.face==='wink');eye(85,player.face==='cool');
-    if(player.face==='cool'){ctx.fillRect(27,38,34,18);ctx.fillRect(67,38,34,18);ctx.fillRect(60,43,8,5);}
-    if(player.face==='surprised'){ctx.beginPath();ctx.ellipse(64,87,10,15,0,0,Math.PI*2);ctx.fill();}
-    else{ctx.beginPath();ctx.moveTo(39,79);ctx.quadraticCurveTo(64,104,89,79);ctx.stroke();if(player.face==='silly'){ctx.fillStyle='#f28d92';ctx.beginPath();ctx.ellipse(67,94,8,12,0,0,Math.PI*2);ctx.fill();}}
-    const face=new THREE.Mesh(new THREE.PlaneGeometry(.42,.42),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(faceCanvas),transparent:true,depthWrite:false}));face.position.set(0,2.18,-.285);face.rotation.y=Math.PI;group.add(face);
+    ctx.strokeStyle='#322c29';ctx.fillStyle='#322c29';ctx.lineWidth=6;ctx.lineCap='round';
+    const eye=(x:number,closed=false)=>{ctx.beginPath();if(closed){ctx.moveTo(x-10,48);ctx.quadraticCurveTo(x,55,x+10,48);ctx.stroke();}else{ctx.ellipse(x,48,5,8,0,0,Math.PI*2);ctx.fill();}};
+    if(player.face==='cool'){ctx.fillRect(25,38,36,19);ctx.fillRect(67,38,36,19);ctx.fillRect(60,44,8,5);}
+    else{eye(42,player.face==='wink');eye(86);}
+    if(player.face==='surprised'){ctx.beginPath();ctx.ellipse(64,86,10,14,0,0,Math.PI*2);ctx.fill();}
+    else{ctx.beginPath();ctx.moveTo(40,79);ctx.quadraticCurveTo(64,100,88,79);ctx.stroke();if(player.face==='silly'){ctx.fillStyle='#bd5f63';ctx.beginPath();ctx.ellipse(67,94,8,11,0,0,Math.PI*2);ctx.fill();}}
+    const faceTexture=new THREE.CanvasTexture(faceCanvas);faceTexture.colorSpace=THREE.SRGBColorSpace;
+    const face=new THREE.Mesh(new THREE.PlaneGeometry(.45,.45),new THREE.MeshBasicMaterial({map:faceTexture,transparent:true,depthWrite:false,side:THREE.FrontSide}));face.position.set(0,2.22,-.307);face.rotation.y=Math.PI;group.add(face);
     const shadow=new THREE.Mesh(new THREE.CircleGeometry(.45,20),new THREE.MeshBasicMaterial({color:0x1b2730,transparent:true,opacity:.3,depthWrite:false}));shadow.rotation.x=-Math.PI/2;shadow.position.y=.025;group.add(shadow);
     if(isSelf){const ring=new THREE.Mesh(new THREE.RingGeometry(.52,.58,24),new THREE.MeshBasicMaterial({color:0xffe3a8,side:THREE.DoubleSide}));ring.rotation.x=-Math.PI/2;ring.position.y=.03;group.add(ring);}
     group.rotation.y=Math.PI;group.userData={limbs,walkBlend:0};world.add(group);return group;
