@@ -1,33 +1,35 @@
 # Game HTTP API
 
-All routes use JSON. Successful responses are JSON. Errors are `{ "error": "message" }` with a non 2xx status. Send `Authorization: Bearer <guest-token>` on room and action requests. Room codes are six uppercase alphanumeric characters. Tokens are secret and must not be shared.
+All routes use JSON. Errors are `{ "error": "message" }` with a non 2xx status. Room and action requests need `Authorization: Bearer <guest-token>`. Room codes are six uppercase alphanumeric characters. Keep guest tokens private.
 
-| Method | Path | Body / query | Result |
+| Method | Path | Request | Response |
 | --- | --- | --- | --- |
-| GET | `/api/health` | none | Server version and health flag |
-| POST | `/api/rooms` | `{ "name": "Ada", "face": "silly", "suitColor": "pink" }` | `201` with `{ code, token, state }` |
-| POST | `/api/rooms/join` | `{ "code": "ABC234", "name": "Lin", "face": "cool", "suitColor": "mint" }` | `{ code, token, state }` |
-| GET | `/api/room?code=ABC234` | Bearer token | Viewer specific room state |
-| POST | `/api/action` | `{ "code": "ABC234", "action": { ... } }` plus Bearer token | Updated viewer specific state |
+| GET | `/api/health` | — | `{ "ok": true, "game": "PROJECT ZORVYX", "version": "0.2.0" }` |
+| POST | `/api/rooms` | `{ "name": "Asha", "face": "silly", "suitColor": "pink" }` | `201` `{ "code", "token", "state" }` |
+| POST | `/api/rooms/join` | `{ "code": "ABC234", "name": "Ravi", "face": "cool", "suitColor": "blue" }` | `{ "code", "token", "state" }` |
+| GET | `/api/room?code=ABC234` | Bearer token | Viewer state |
+| POST | `/api/action` | `{ "code": "ABC234", "action": { "kind": "..." } }` plus Bearer token | Updated viewer state |
 
-## Action messages
+`name` is 2–20 letters, numbers, spaces, `_`, or `-`. Faces: `smile`, `wink`, `silly`, `cool`, `surprised`. Suit colours: `sunny`, `pink`, `mint`, `blue`, `purple`. Unknown face or colour values use defaults.
+
+## Actions
 
 | `kind` | Additional fields | Rule |
 | --- | --- | --- |
-| `add-bot` | none | Host, lobby, fewer than 12 players |
-| `start` | none | Host, lobby, 5–12 players |
-| `move` | `x`, `z` numbers | Alive player, active match, valid path and speed |
-| `task` | `station` ID | Crew or independent, within four units of an unfinished terminal |
-| `sabotage` | `station` ID | Infiltrator or Rogue AI, within four units, cooldown ready |
-| `eliminate` | `target` player ID | Infiltrator, alive target within 2.5 units, cooldown ready |
-| `meeting` | none | Alive player in active match, cooldown ready |
-| `vote` | `target` player ID or `skip` | Alive player in meeting, once per meeting |
-| `chat` | `text` up to 240 characters | Lobby or meeting only |
+| `add-bot` | — | Host in lobby, up to 12 players |
+| `start` | — | Host in lobby, 5–12 players |
+| `move` | `x`, `z` numbers | Valid route, speed, and map bounds |
+| `collect` | `station`, `cardId` | Player within 4 units of room, card in that room, hand under 8 |
+| `drop` | `station`, `cardId` | Player within 4 units of room, card in player's hand |
+| `offer-trade` | `target`, `giveCardId`, `takeCardId` | Player IDs/cards valid, distance at most 3.5 units; bot trades finish immediately |
+| `accept-trade` | `tradeId` | Recipient still near sender, both cards still held |
+| `decline-trade` | `tradeId` | Sender or recipient may cancel |
+| `claim` | `station` | Player near room, owns all four distinct pieces of private goal, room painting matches goal |
 
-Station IDs: `command`, `reactor`, `medical`, `lab`, `security`, `engineering`, `quarters`, `comms`, `airlock`, `observation`.
+Station IDs: `arcade`, `market`, `garden`, `studio`, `hotel`, `tram`, `homes`, `radio`, `gate`, `terrace`.
 
 ## Viewer state
 
-`state` contains `code`, `phase` (`lobby`, `active`, `meeting`, `ended`), `host`, `players`, `tasks`, `sabotaged`, `meetingEnds`, `votes`, `messages`, `winner`, `event`, `eventEnds`, `selfId`, `isHost`, and `cooldown`. Player `face` and `suitColor` are visible to everyone. Valid faces: `smile`, `wink`, `silly`, `cool`, `surprised`. Valid colours: `sunny`, `pink`, `mint`, `blue`, `purple`. Both fields are optional; unknown values fall back to `smile` and `sunny`. Player `token` fields are never returned. Faction and role are returned for the requesting player only until the match has ended. Vote targets are not returned during the meeting; `votes` only exposes who voted.
+Responses contain `code`, `phase` (`lobby`, `active`, `ended`), `host`, `players`, `roomCards`, `trades`, `winner`, `selfId`, `isHost`, `handLimit`, and the requesting player's `goal`. Each player exposes `id`, `name`, `x`, `z`, `bot`, `face`, `suitColor`, and `cards`. The requesting player's goal is private until the end. Guest tokens never appear in viewer state. A card is `{ "id": "...", "painting": "arcade", "piece": 0 }`; pieces 0–3 correspond to the four quarters.
 
-The server uses optimistic concurrency on the D1 room row. Failed concurrent updates retry, then return a retryable room busy error. Clients poll `/api/room` for current state; actions return the new state immediately.
+The server stores one JSON room row in D1 and uses optimistic revision checks for concurrent updates. Clients poll `GET /api/room`; actions return the new state immediately. Trade offers expire after 60 seconds. An old room created before the picture hunt update returns an error and requires a new code.

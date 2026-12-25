@@ -31,7 +31,9 @@ function tokenOf(request: Request) { return request.headers.get('authorization')
 async function load(db: Db, code: string) {
   const row = await db.prepare('SELECT state, revision FROM rooms WHERE code = ?').bind(code).first<{state:string;revision:number}>();
   if (!row) throw new Error('Room not found');
-  return { state: JSON.parse(row.state) as GameState, revision: row.revision };
+  const state=JSON.parse(row.state) as GameState;
+  if(!state.roomCards||!state.trades)throw new Error('This room uses the old game rules. Please make a new room');
+  return { state, revision: row.revision };
 }
 async function save(db: Db, state: GameState, revision: number) {
   const result = await db.prepare('UPDATE rooms SET state = ?, revision = revision + 1 WHERE code = ? AND revision = ?')
@@ -52,7 +54,7 @@ async function mutate(db: Db, code: string, token: string, fn: (state: GameState
   throw new Error('Room is busy; retry');
 }
 
-const page = `<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#06111e"><title>PROJECT ZORVYX — NEXUS-09</title><meta name="description" content="Enter NEXUS-09, a 3D social deduction game."></head><body><div id="app"></div><script type="module" src="/app.js?v=2"></script></body></html>`;
+const page = `<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#182b3a"><title>PROJECT ZORVYX — The Art District</title><meta name="description" content="Collect four picture cards, trade with friends, and find the matching painting in a colourful 3D district."></head><body><div id="app"></div><script type="module" src="/app.js?v=3"></script></body></html>`;
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -60,7 +62,7 @@ export default {
     if (request.method === 'GET' && url.pathname === '/') return new Response(page, { headers: { 'content-type': 'text/html; charset=utf-8' } });
     if (request.method === 'GET' && url.pathname === '/app.js') return new Response(client, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' } });
     if (request.method === 'GET' && url.pathname === '/game-preview.jpg') return new Response(Uint8Array.from(atob(preview), c => c.charCodeAt(0)), { headers: { 'content-type': 'image/jpeg', 'cache-control': 'no-store' } });
-    if (request.method === 'GET' && url.pathname === '/api/health') return json({ ok: true, game: 'PROJECT ZORVYX', version: '0.1.0' });
+    if (request.method === 'GET' && url.pathname === '/api/health') return json({ ok: true, game: 'PROJECT ZORVYX', version: '0.2.0' });
     if (!url.pathname.startsWith('/api/')) return new Response('Not found', { status: 404 });
     if (!env.DB) return error('Database binding unavailable', 503);
     try {

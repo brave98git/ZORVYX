@@ -1,71 +1,78 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { act, advance, canMove, canOccupy, createRoom, makePlayer, publicState, startMatch } from '../packages/game/src/index.ts';
+import { STATIONS, act, canMove, createRoom, hasPicture, makePlayer, publicState, startMatch } from '../packages/game/src/index.ts';
 
-const now = 100000;
-function fixture() {
-  const players = Array.from({length:5},(_,i)=>makePlayer(`p${i}`,`t${i}`,`Player ${i}`,now));
-  const state = createRoom('ABC234',players[0],now);
-  state.players.push(...players.slice(1));
-  return state;
+const now=100000;
+function fixture(){
+  const players=Array.from({length:5},(_,index)=>makePlayer(`p${index}`,`t${index}`,`Player ${index}`,now,index>0));
+  const state=createRoom('ABC234',players[0],now);state.players.push(...players.slice(1));return state;
 }
-
-test('roles are assigned on the server and hidden from other players',()=>{
+test('a match deals four cards each and places the rest in rooms',()=>{
   const state=fixture();startMatch(state,state.players[0],now);
   assert.equal(state.phase,'active');
-  assert.equal(state.players.filter(p=>p.faction==='infiltrator').length,1);
+  assert.ok(state.players.every(player=>player.cards.length===4&&player.goal));
+  assert.equal(state.players.reduce((count,player)=>count+player.cards.length,0)+Object.values(state.roomCards).flat().length,80);
+  assert.equal(new Set([...state.players.flatMap(player=>player.cards),...Object.values(state.roomCards).flat()].map(card=>card.id)).size,80);
+  assert.ok(state.players.every(player=>player.cards.some(card=>card.painting===player.goal&&card.piece===0)));
+  assert.equal(Object.keys(state.roomCards).length,STATIONS.length);
+});
+test('viewer sees public cards but only their own picture goal',()=>{
+  const state=fixture();startMatch(state,state.players[0],now);
   const view=publicState(state,'p0');
-  assert.ok(view.players[0].role);
-  assert.equal(view.players[1].role,undefined);
-  assert.equal(view.players[1].token,undefined);
+  assert.equal(view.goal,state.players[0].goal);
+  assert.equal(view.players[1].goal,undefined);
+  assert.ok(view.players[1].cards.length===4);
+  assert.equal(view.players[0].token,undefined);
 });
-test('movement bounds and speed are enforced',()=>{
+test('movement keeps players inside walkable rooms and streets',()=>{
   const state=fixture();startMatch(state,state.players[0],now);
-  assert.equal(canOccupy(0,0),true);assert.equal(canOccupy(5,10),false);
+  const player=state.players[0],startX=player.x;
   assert.equal(canMove({x:4,z:0},{x:4,z:4}),false);
-  assert.throws(()=>act(state,'p0',{kind:'move',x:100,z:0},now+100),/blocked/);
-  assert.throws(()=>act(state,'p0',{kind:'move',x:20,z:0},now+100),/fast/);
-  const startX=state.players[0].x;
-  act(state,'p0',{kind:'move',x:startX+.8,z:state.players[0].z},now+100);
-  assert.equal(state.players[0].x,startX+.8);
+  assert.throws(()=>act(state,player.id,{kind:'move',x:100,z:0},now+100),/blocked/);
+  assert.throws(()=>act(state,player.id,{kind:'move',x:20,z:0},now+100),/fast/);
+  act(state,player.id,{kind:'move',x:startX+.8,z:player.z},now+100);
+  assert.equal(player.x,startX+.8);
 });
-test('computer players walk through the corridor instead of jumping rooms',()=>{
-  const state=fixture();
-  state.players[1].bot=true;
-  startMatch(state,state.players[0],now);
-  const bot=state.players[1];
-  bot.faction='crew';
-  const start={x:bot.x,z:bot.z};
-  advance(state,now+1200);
-  assert.ok(Math.hypot(bot.x-start.x,bot.z-start.z)<=3.36);
-  assert.equal(canMove(start,bot),true);
-  assert.notEqual(Math.hypot(bot.x,bot.z),Math.hypot(-20,-10));
+test('a player can walk straight through a room entrance',()=>{
+  assert.equal(canMove({x:-2.4,z:-2.9},{x:-2.4,z:-3.5}),true);
+  assert.equal(canMove({x:-3.6,z:-2.9},{x:-3.6,z:-3.5}),false);
 });
-test('task completion and sabotage are role and proximity checked',()=>{
+test('players collect and drop picture cards at a nearby room',()=>{
   const state=fixture();startMatch(state,state.players[0],now);
-  const crew=state.players.find(p=>p.faction==='crew');
-  const infiltrator=state.players.find(p=>p.faction==='infiltrator');
-  crew.x=-20;crew.z=-10;infiltrator.x=-20;infiltrator.z=-10;
-  assert.throws(()=>act(state,infiltrator.id,{kind:'task',station:'command'},now),/cannot/);
-  act(state,crew.id,{kind:'task',station:'command'},now);
-  assert.deepEqual(state.tasks,['command']);
-  act(state,infiltrator.id,{kind:'sabotage',station:'command'},now);
-  assert.equal(state.sabotaged,'command');
-  assert.throws(()=>act(state,infiltrator.id,{kind:'sabotage',station:'reactor'},now+1),/unavailable/);
+  const player=state.players[0],room=STATIONS[0],card=state.roomCards[room.id][0];
+  assert.throws(()=>act(state,player.id,{kind:'collect',station:room.id,cardId:card.id},now),/closer/);
+  player.x=room.x;player.z=room.z;
+  act(state,player.id,{kind:'collect',station:room.id,cardId:card.id},now);
+  assert.equal(player.cards.length,5);assert.ok(player.cards.some(item=>item.id===card.id));
+  act(state,player.id,{kind:'drop',station:room.id,cardId:card.id},now);
+  assert.equal(player.cards.length,4);assert.ok(state.roomCards[room.id].some(item=>item.id===card.id));
 });
-test('meeting votes eject a player and determine the winner',()=>{
+test('nearby computer players swap cards immediately',()=>{
   const state=fixture();startMatch(state,state.players[0],now);
-  const infiltrator=state.players.find(p=>p.faction==='infiltrator');
-  const caller=state.players.find(p=>p.id!==infiltrator.id);
-  act(state,caller.id,{kind:'meeting'},now+1000);
-  assert.equal(state.phase,'meeting');
-  for(const p of state.players)act(state,p.id,{kind:'vote',target:infiltrator.id},now+1100);
-  assert.equal(state.phase,'ended');assert.equal(state.winner,'Crew');
-  assert.equal(infiltrator.alive,false);
+  const player=state.players[0],bot=state.players[1],give=player.cards[0],take=bot.cards[0];
+  act(state,player.id,{kind:'offer-trade',target:bot.id,giveCardId:give.id,takeCardId:take.id},now);
+  assert.ok(player.cards.some(card=>card.id===take.id));assert.ok(bot.cards.some(card=>card.id===give.id));
 });
-test('meeting timer resolves an inconclusive vote',()=>{
+test('a human trade needs the other player to accept',()=>{
+  const state=fixture();state.players[1].bot=false;startMatch(state,state.players[0],now);
+  const from=state.players[0],to=state.players[1],give=from.cards[0],take=to.cards[0];
+  act(state,from.id,{kind:'offer-trade',target:to.id,giveCardId:give.id,takeCardId:take.id},now);
+  assert.equal(state.trades.length,1);assert.ok(from.cards.some(card=>card.id===give.id));
+  assert.throws(()=>act(state,from.id,{kind:'accept-trade',tradeId:state.trades[0].id},now),/other player/);
+  act(state,to.id,{kind:'accept-trade',tradeId:state.trades[0].id},now);
+  assert.equal(state.trades.length,0);assert.ok(from.cards.some(card=>card.id===take.id));
+});
+test('four different pieces and the correct painting win the game',()=>{
   const state=fixture();startMatch(state,state.players[0],now);
-  act(state,state.players[0].id,{kind:'meeting'},now+1000);
-  advance(state,now+62000);
-  assert.equal(state.phase,'active');
+  const player=state.players[0],goal=player.goal,room=STATIONS.find(station=>station.id===goal),wrong=STATIONS.find(station=>station.id!==goal);
+  assert.equal(hasPicture(player.cards,goal),false);
+  player.x=room.x;player.z=room.z;
+  assert.throws(()=>act(state,player.id,{kind:'claim',station:goal},now),/4 pieces/);
+  player.cards=[0,1,2,3].map(piece=>({id:`piece-${piece}`,painting:goal,piece}));
+  assert.equal(hasPicture(player.cards,goal),true);
+  player.x=wrong.x;player.z=wrong.z;
+  assert.throws(()=>act(state,player.id,{kind:'claim',station:wrong.id},now),/not the matching/);
+  player.x=room.x;player.z=room.z;
+  act(state,player.id,{kind:'claim',station:goal},now);
+  assert.equal(state.phase,'ended');assert.equal(state.winner,player.name);
 });
