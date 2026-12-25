@@ -195,9 +195,10 @@ function makeScene(container:HTMLElement){
   for(const x of [-24,-12,0,12,24])for(const z of [-3.9,3.9]){box(x,.7,z,.09,1.4,.09,dark);box(x,1.44,z,.45,.12,.45,bulb);}
   for(const station of STATIONS){
     const side=Math.sign(station.z),accent=material(station.color,.56);
-    box(station.x,-.16,station.z,8.5,.32,18,material(0xa99579));
-    box(station.x,-.015,station.z,7.6,.04,15,material(0xc3b39b));
-    box(station.x-4.25,.83,station.z,.22,1.65,18,stucco);box(station.x+4.25,.83,station.z,.22,1.65,18,stucco);
+    // Room floors start beyond the road edge, so their top faces never fight the asphalt.
+    box(station.x,-.16,side*11.25,8.5,.32,15.3,material(0xa99579));
+    box(station.x,-.015,side*10.8,7.6,.04,13.8,material(0xc3b39b));
+    box(station.x-4.25,.83,side*11.45,.22,1.65,15.1,stucco);box(station.x+4.25,.83,side*11.45,.22,1.65,15.1,stucco);
     box(station.x,2.1,station.z+side*9,8.5,4.2,.36,accent);
     box(station.x,4.35,station.z+side*9,8.8,.28,.55,cream);
     box(station.x,3.15,station.z+side*8.78,8.4,.13,.12,wood);
