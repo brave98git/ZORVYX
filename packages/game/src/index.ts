@@ -17,7 +17,7 @@ export const FACES = ['smile', 'wink', 'silly', 'cool', 'surprised'] as const;
 export const SUIT_COLORS = ['sunny', 'pink', 'mint', 'blue', 'purple'] as const;
 export type Face = typeof FACES[number];
 export type SuitColor = typeof SUIT_COLORS[number];
-export type Player = { id: string; token: string; name: string; x: number; z: number; alive: boolean; bot?: boolean; face?: Face; suitColor?: SuitColor; faction?: Faction; role?: string; lastMove: number; cooldown: number; voted?: boolean; disconnected?: boolean };
+export type Player = { id: string; token: string; name: string; x: number; z: number; alive: boolean; bot?: boolean; botTarget?: string; face?: Face; suitColor?: SuitColor; faction?: Faction; role?: string; lastMove: number; cooldown: number; voted?: boolean; disconnected?: boolean };
 export type Message = { id: string; by: string; text: string; at: number };
 export type GameState = { code: string; host: string; phase: Phase; players: Player[]; tasks: string[]; sabotaged: string | null; meetingEnds: number; votes: Record<string, string>; messages: Message[]; winner: string | null; event: string | null; eventEnds: number; startedAt: number; updatedAt: number };
 export type Action = { kind: string; x?: number; z?: number; station?: string; target?: string; text?: string };
@@ -95,12 +95,23 @@ export function advance(state: GameState, now: number) {
   if (state.phase === 'meeting' && now >= state.meetingEnds) finishMeeting(state);
   if (state.event && now >= state.eventEnds) { state.event = null; state.eventEnds = 0; }
   if (state.phase === 'active') {
-    for (const bot of state.players.filter(p => p.bot && p.alive)) {
-      if (now - bot.lastMove < 11000) continue;
+    const bots = state.players.filter(p => p.bot && p.alive);
+    for (const [index, bot] of bots.entries()) {
+      const remaining = STATIONS.filter(s => !state.tasks.includes(s.id));
+      if (!remaining.length) break;
+      const target = remaining.find(s => s.id === bot.botTarget) ?? remaining[index % remaining.length];
+      bot.botTarget = target.id;
+      const seconds = Math.min(1.2, Math.max(0, (now - bot.lastMove) / 1000));
       bot.lastMove = now;
-      const next = STATIONS.find(s => !state.tasks.includes(s.id));
-      if (next) { bot.x = next.x; bot.z = next.z; }
-      if (bot.faction === 'crew' && next) state.tasks.push(next.id);
+      const step = seconds * 2.8;
+      const approach = (from: number, to: number) => from + Math.sign(to - from) * Math.min(step, Math.abs(to - from));
+      if (Math.abs(bot.z) > 0.05) bot.z = approach(bot.z, 0);
+      else if (Math.abs(bot.x - target.x) > 0.05) bot.x = approach(bot.x, target.x);
+      else bot.z = approach(bot.z, target.z);
+      if (distance(bot, target) < 0.25 && bot.faction === 'crew') {
+        state.tasks.push(target.id);
+        bot.botTarget = undefined;
+      }
     }
     checkWinner(state);
   }

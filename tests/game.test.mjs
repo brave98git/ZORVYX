@@ -29,6 +29,18 @@ test('movement bounds and speed are enforced',()=>{
   act(state,'p0',{kind:'move',x:startX+.8,z:state.players[0].z},now+100);
   assert.equal(state.players[0].x,startX+.8);
 });
+test('computer players walk through the corridor instead of jumping rooms',()=>{
+  const state=fixture();
+  state.players[1].bot=true;
+  startMatch(state,state.players[0],now);
+  const bot=state.players[1];
+  bot.faction='crew';
+  const start={x:bot.x,z:bot.z};
+  advance(state,now+1200);
+  assert.ok(Math.hypot(bot.x-start.x,bot.z-start.z)<=3.36);
+  assert.equal(canMove(start,bot),true);
+  assert.notEqual(Math.hypot(bot.x,bot.z),Math.hypot(-20,-10));
+});
 test('task completion and sabotage are role and proximity checked',()=>{
   const state=fixture();startMatch(state,state.players[0],now);
   const crew=state.players.find(p=>p.faction==='crew');

@@ -49,9 +49,9 @@ After changing the schema, run `npm run db:generate` and restart the local serve
 
 ## Controls
 
-WASD or arrow keys move relative to the camera. Drag on the 3D scene to look around, scroll to zoom, and press V or **Map View** to see the full station. Press V again or **Follow Player** to return to your character. E uses the nearest terminal, and M calls a meeting. On touch screens, drag the scene to look around and use the directional controls and on screen action buttons. Only the room host can launch the match. Share the six character room code with other players.
+WASD or arrow keys move relative to the camera. Drag on the 3D scene to look around, scroll to zoom, and press V or **See Full Map** to see the full station. Press V again or **Back to Player** to return to your character. E uses the nearest terminal, and M calls a meeting. On touch screens, drag the scene to look around and use the directional controls and on screen action buttons. Only the room host can launch the match. Share the six character room code with other players.
 
-The client predicts local movement and reconciles it with server positions. The WebGL scene stays mounted during HUD updates, and foreground walls are translucent so the player remains visible.
+The client predicts local movement and reconciles it with server positions. The WebGL scene stays mounted during HUD updates. Low station dividers keep players visible while the camera turns. Computer players walk along valid routes rather than jumping between stations.
 
 ## Security and operational limits
 
