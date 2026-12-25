@@ -13,6 +13,8 @@ let selectedFace:Face=FACES.includes(sessionStorage.getItem('zorvyx-face') as Fa
 let selectedSuitColor:SuitColor=SUIT_COLORS.includes(sessionStorage.getItem('zorvyx-color') as SuitColor)?sessionStorage.getItem('zorvyx-color') as SuitColor:'sunny';
 let selectedCardId='',selectedTakeId='',selectedTraderId='',helpOpen=false,cardsOpen=false,inspectOpen:StationId|null=null;
 let busy=false,lastMove=0,moveBusy=false,reconcileOnNext=false,lastPhase='';
+let lastHudKey:string|null=null;
+let confirmedPosition:{x:number;z:number}|null=null;
 const keys=new Set<string>();
 const faceEmoji:Record<Face,string>={smile:'😄',wink:'😉',silly:'😜',cool:'😎',surprised:'😲'};
 const faceLabel:Record<Face,string>={smile:'Happy',wink:'Wink',silly:'Silly',cool:'Cool',surprised:'Wow'};
@@ -21,8 +23,8 @@ const piecePosition=['0% 0%','100% 0%','0% 100%','100% 100%'];
 
 function escape(value:unknown){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));}
 function self(){return view?.players.find(player=>player.id===view?.selfId);}
-function nearRoom(){const me=self();return STATIONS.find(station=>me&&Math.hypot(me.x-station.x,me.z-station.z)<4);}
-function nearbyPlayers(){const me=self();return view?.players.filter(player=>me&&player.id!==me.id&&Math.hypot(me.x-player.x,me.z-player.z)<3.5)??[];}
+function nearRoom(){const me=confirmedPosition??self();return STATIONS.find(station=>me&&Math.hypot(me.x-station.x,me.z-station.z)<4);}
+function nearbyPlayers(){const me=self(),position=confirmedPosition??me;return view?.players.filter(player=>me&&position&&player.id!==me.id&&Math.hypot(position.x-player.x,position.z-player.z)<3.5)??[];}
 function toast(message:string){document.querySelector('.toast')?.remove();const node=document.createElement('div');node.className='toast';node.textContent=message;document.body.append(node);setTimeout(()=>node.remove(),4000);}
 async function api(path:string,method='GET',payload?:unknown){
   const response=await fetch(path,{method,headers:{'content-type':'application/json',...(token?{authorization:`Bearer ${token}`}:{})},body:payload?JSON.stringify(payload):undefined});
@@ -32,21 +34,23 @@ function hudKey(state:View){
   if(state.phase!=='active')return state.phase;
   const me=state.players.find(player=>player.id===state.selfId);
   if(!me)return 'missing-player';
-  const room=STATIONS.find(station=>Math.hypot(me.x-station.x,me.z-station.z)<4);
-  const nearby=state.players.filter(player=>player.id!==me.id&&Math.hypot(me.x-player.x,me.z-player.z)<3.5);
+  const position=confirmedPosition??me;
+  const room=STATIONS.find(station=>Math.hypot(position.x-station.x,position.z-station.z)<4);
+  const nearby=state.players.filter(player=>player.id!==me.id&&Math.hypot(position.x-player.x,position.z-player.z)<3.5);
   return JSON.stringify({
     cards:me.cards,goal:me.goal,room:room?.id,
     pile:room?state.roomCards[room.id]:null,
+    roomCounts:STATIONS.map(station=>state.roomCards[station.id].length),
     nearby:nearby.map(player=>({id:player.id,name:player.name,cards:player.cards})),
     trades:state.trades
   });
 }
 function acceptState(next:View){
-  const oldKey=view?.phase==='active'?hudKey(view):null;
   const local=self(),incoming=next.players.find(player=>player.id===next.selfId);
+  confirmedPosition=next.phase==='active'&&incoming?{x:incoming.x,z:incoming.z}:null;
   if(!reconcileOnNext&&view?.phase==='active'&&next.phase==='active'&&local&&incoming&&Math.hypot(local.x-incoming.x,local.z-incoming.z)<2.6){incoming.x=local.x;incoming.z=local.z;}
   reconcileOnNext=false;view=next;
-  if(scene&&next.phase==='active'&&oldKey===hudKey(next)){scene.update(next);updateMinimap();}
+  if(scene&&next.phase==='active'&&lastHudKey===hudKey(next)){scene.update(next);updateMinimap();}
   else render();
 }
 async function action(kind:string,extra:Record<string,unknown>={}){
@@ -54,6 +58,16 @@ async function action(kind:string,extra:Record<string,unknown>={}){
   try{acceptState(await api('/api/action','POST',{code,action:{kind,...extra}}));}
   catch(error){toast((error as Error).message);}
   finally{busy=false;}
+}
+function collectNearbyCard(){
+  const room=nearRoom(),me=self();
+  if(!room||!view||!me){toast('Walk into a room with a card sign first.');return;}
+  if(me.cards.length>=view.handLimit){toast('Your hand is full. Drop or trade a card first.');return;}
+  const pile=view.roomCards[room.id]??[];
+  const wanted=pile.find(card=>card.painting===me.goal&&!me.cards.some(owned=>owned.painting===me.goal&&owned.piece===card.piece));
+  const card=wanted??pile[0];
+  if(!card){toast('No cards left in this room. Try another room.');return;}
+  action('collect',{station:room.id,cardId:card.id});
 }
 async function enter(mode:'create'|'join'){
   const name=(document.querySelector<HTMLInputElement>('#player-name')?.value??'').trim();
@@ -68,7 +82,7 @@ async function enter(mode:'create'|'join'){
     acceptState(data.state);
   }catch(error){toast((error as Error).message);}
 }
-function leave(){code='';token='';view=null;scene?.destroy();scene=null;sessionStorage.removeItem('zorvyx-code');sessionStorage.removeItem('zorvyx-token');render();}
+function leave(){code='';token='';view=null;confirmedPosition=null;scene?.destroy();scene=null;sessionStorage.removeItem('zorvyx-code');sessionStorage.removeItem('zorvyx-token');render();}
 function copyCode(){navigator.clipboard?.writeText(code).then(()=>toast('Room code copied. Send it to your friends.')).catch(()=>toast(`Your room code is ${code}`));}
 function cardArt(card:Card){return `background-image:url('${paintingUrl(card.painting)}');background-position:${piecePosition[card.piece]}`;}
 function cardName(card:Card){return STATIONS.find(station=>station.id===card.painting)!.painting;}
@@ -86,7 +100,7 @@ function renderHome(){
 }
 function renderLobby(){
   const state=view!;
-  app.innerHTML=`<div class="shell lobby-shell"><header class="site-header"><div class="brand"><span class="brand-mark">Z</span><span>PROJECT <b>ZORVYX</b></span></div><button id="leave" class="text-button">LEAVE ROOM</button></header><main class="lobby"><div class="lobby-head"><div><div class="eyebrow">THE ART DISTRICT</div><h1>GET YOUR FRIENDS IN</h1><p>Share the code. Everyone gets four cards when the game starts.</p></div><button id="copy" class="code-chip"><span>ROOM CODE</span><b>${escape(code)}</b><small>TAP TO COPY</small></button></div><div class="lobby-grid"><section class="panel"><div class="panel-heading"><h2>PLAYERS IN THIS ROOM</h2><span>${state.players.length} / 12</span></div><div class="roster">${state.players.map(player=>`<div class="roster-row"><span class="avatar" style="--avatar-color:#${suitHex[player.suitColor].toString(16).padStart(6,'0')}">${faceEmoji[player.face]}</span><b>${escape(player.name)}</b><small>${player.bot?'COMPUTER':player.id===state.host?'HOST':'PLAYER'}</small><i></i></div>`).join('')}</div><div class="panel-bottom"><p>Start when 5 players are here.</p>${state.isHost?'<button id="add-bot" class="secondary">ADD COMPUTER PLAYER</button><button id="start" class="primary">START GAME</button>':'<span>Waiting for the host to start…</span>'}</div></section><section class="panel brief-panel"><div class="panel-heading"><h2>HOW TO WIN</h2><span>3 EASY STEPS</span></div><div class="brief-steps"><div><b>01</b><strong>Collect</strong><p>Pick up picture cards in the rooms.</p></div><div><b>02</b><strong>Trade</strong><p>Swap cards with a nearby player.</p></div><div><b>03</b><strong>Match</strong><p>Make all four pieces and find its painting.</p></div></div><p>First player to complete their picture and claim the correct room wins.</p></section></div></main></div>`;
+  app.innerHTML=`<div class="shell lobby-shell"><header class="site-header"><div class="brand"><span class="brand-mark">Z</span><span>PROJECT <b>ZORVYX</b></span></div><button id="leave" class="text-button">LEAVE ROOM</button></header><main class="lobby"><div class="lobby-head"><div><div class="eyebrow">THE ART DISTRICT</div><h1>GET YOUR FRIENDS IN</h1><p>Share the code. Everyone gets four cards when the game starts.</p></div><button id="copy" class="code-chip"><span>ROOM CODE</span><b>${escape(code)}</b><small>TAP TO COPY</small></button></div><div class="lobby-grid"><section class="panel"><div class="panel-heading"><h2>PLAYERS IN THIS ROOM</h2><span>${state.players.length} / 12</span></div><div class="roster">${state.players.map(player=>`<div class="roster-row"><span class="avatar" style="--avatar-color:#${suitHex[player.suitColor].toString(16).padStart(6,'0')}">${faceEmoji[player.face]}</span><b>${escape(player.name)}</b><small>${player.bot?'COMPUTER':player.id===state.host?'HOST':'PLAYER'}</small><i></i></div>`).join('')}</div><div class="panel-bottom"><p>Start when 5 players are here.</p>${state.isHost?'<button id="add-bot" class="secondary">ADD COMPUTER PLAYER</button><button id="start" class="primary">START GAME</button>':'<span>Waiting for the host to start…</span>'}</div></section><section class="panel brief-panel"><div class="panel-heading"><h2>HOW TO WIN</h2><span>3 EASY STEPS</span></div><div class="brief-steps"><div><b>01</b><strong>Collect</strong><p>Follow the map numbers to card tables. Press E inside a room.</p></div><div><b>02</b><strong>Trade</strong><p>Swap cards with a nearby player.</p></div><div><b>03</b><strong>Match</strong><p>Make all four pieces and find its painting.</p></div></div><p>First player to complete their picture and claim the correct room wins.</p></section></div></main></div>`;
   document.querySelector('#leave')?.addEventListener('click',leave);document.querySelector('#copy')?.addEventListener('click',copyCode);
   document.querySelector('#add-bot')?.addEventListener('click',()=>action('add-bot'));document.querySelector('#start')?.addEventListener('click',()=>action('start'));
 }
@@ -98,7 +112,7 @@ function puzzleHtml(goal:StationId,cards:Card[]){
   return `<div class="puzzle-grid">${([0,1,2,3] as const).map(piece=>{const card=cards.find(item=>item.painting===goal&&item.piece===piece);return `<div class="puzzle-piece ${card?'found':''}" ${card?`style="${cardArt(card)}"`:''}><span>${card?'':`?`}</span></div>`;}).join('')}</div>`;
 }
 function miniMapHtml(){
-  const me=self();return `<div id="minimap"><div class="mini-hall"></div>${STATIONS.map(station=>`<div class="mini-room" style="left:${((station.x+24)/48)*100}%;top:${((station.z+15)/30)*100}%;--room-color:#${station.color.toString(16).padStart(6,'0')}" title="${escape(station.name)}"></div>`).join('')}${view!.players.map(player=>`<div class="mini-player ${player.id===me?.id?'self':''}" data-player-id="${escape(player.id)}" style="left:${((player.x+24)/48)*100}%;top:${((player.z+15)/30)*100}%"></div>`).join('')}</div>`;
+  const me=self();return `<div id="minimap"><div class="mini-hall"></div>${STATIONS.map(station=>`<div class="mini-room" style="left:${((station.x+24)/48)*100}%;top:${((station.z+15)/30)*100}%;--room-color:#${station.color.toString(16).padStart(6,'0')}" title="${escape(station.name)}: ${view!.roomCards[station.id].length} cards"><span class="mini-card-count">${view!.roomCards[station.id].length}</span></div>`).join('')}${view!.players.map(player=>`<div class="mini-player ${player.id===me?.id?'self':''}" data-player-id="${escape(player.id)}" style="left:${((player.x+24)/48)*100}%;top:${((player.z+15)/30)*100}%"></div>`).join('')}</div>`;
 }
 function updateMinimap(){
   document.querySelectorAll<HTMLElement>('.mini-player[data-player-id]').forEach(marker=>{
@@ -108,6 +122,7 @@ function updateMinimap(){
 }
 function renderHud(){
   if(!view||view.phase!=='active'||!scene)return;
+  lastHudKey=hudKey(view);
   const me=self()!,room=nearRoom(),near=nearbyPlayers();
   if(selectedCardId&&!me.cards.some(card=>card.id===selectedCardId))selectedCardId='';
   const trader=near.find(player=>player.id===selectedTraderId)??near[0];
@@ -117,9 +132,26 @@ function renderHud(){
   const progress=me.goal?new Set(me.cards.filter(card=>card.painting===me.goal).map(card=>card.piece)).size:0;
   const hud=document.querySelector<HTMLElement>('#hud')!;
   const previousRightScroll=hud.querySelector<HTMLElement>('.game-right')?.scrollTop??0;
-  hud.innerHTML=`<div class="game-top"><div class="brand"><span class="brand-mark">Z</span><span>ART DISTRICT</span></div><div class="top-center"><span class="status-dot"></span>FIND YOUR PAINTING</div><div class="top-actions"><button id="help" class="room-chip">KEYS ?</button><button id="cards-toggle" class="room-chip">CARDS ${me.cards.length}</button><button id="fov" class="room-chip">FOV ${scene.fov()}°</button><button id="overview" class="room-chip">${scene.isOverview()?'BACK TO PLAYER':'SEE FULL MAP'}</button><button id="capture" class="room-chip">SAVE PHOTO</button><button id="room" class="room-chip">ROOM ${escape(code)}</button></div></div><div class="game-left"><div class="hud-box"><div class="hud-heading">DISTRICT MAP</div>${miniMapHtml()}</div><div class="hud-box puzzle-box"><div class="hud-heading">YOUR PICTURE <span>${progress}/4</span></div>${me.goal?puzzleHtml(me.goal,me.cards):''}<p>Collect all four matching pieces. Then find this painting in a room.</p></div></div><div class="game-right ${cardsOpen?'open':''}"><div class="hud-box hand-box"><div class="hud-heading">YOUR CARDS <span>${me.cards.length}/${view.handLimit}</span></div><div class="card-grid">${me.cards.map(card=>cardButton(card,'hand')).join('')}</div><p>Select a card to drop or trade it.</p></div>${room?`<div class="hud-box room-box"><div class="hud-heading">${escape(room.name)}</div><div class="room-picture"><img src="${paintingUrl(room.id)}" alt="Painting at ${escape(room.name)}"><div><strong>Room painting</strong><span>Compare with your picture</span></div></div><div class="room-actions"><button id="inspect" class="secondary">VIEW PAINTING</button><button id="claim" class="primary" ${progress<4?'disabled':''}>CLAIM MATCH</button></div><div class="hud-heading">CARDS HERE <span>${pile.length}</span></div><div class="card-grid pile-grid">${pile.slice(0,8).map(card=>cardButton(card,'pile')).join('')}</div>${pile.length>8?'<small>More cards here. Collect to see the next ones.</small>':''}${selectedCardId?'<button id="drop" class="text-button">DROP SELECTED CARD HERE</button>':''}</div>`:''}${trader?`<div class="hud-box trade-box"><div class="hud-heading">TRADE WITH ${escape(trader.name)}</div><div class="trader-list">${near.map(player=>`<button data-trader="${player.id}" class="${player.id===trader.id?'selected':''}">${escape(player.name)}</button>`).join('')}</div><div class="card-grid trade-grid">${trader.cards.map(card=>cardButton(card,'trade')).join('')}</div><button id="trade" class="primary" ${!selectedCardId||!selectedTakeId?'disabled':''}>OFFER SWAP</button><p>Select your card and one of their cards. Computer players swap straight away.</p></div>`:''}</div><div class="game-bottom"><div class="controls-hint"><b>WASD</b> WALK <span>•</span> <b>DRAG</b> LOOK <span>•</span> <b>WHEEL</b> ZOOM <span>•</span> <b>E</b> PICK CARD <span>•</span> <b>F</b> CLAIM <span>•</span> <b>V</b> MAP <span>•</span> <b>?</b> ALL KEYS</div></div><div class="touch-controls"><button data-key="w">▲</button><div><button data-key="a">◀</button><button data-key="s">▼</button><button data-key="d">▶</button></div></div>${view.trades.map(trade=>{const from=view!.players.find(player=>player.id===trade.from),to=view!.players.find(player=>player.id===trade.to);return `<div class="trade-request"><b>${trade.to===me.id?`${escape(from?.name)} wants to swap cards`:`Waiting for ${escape(to?.name)} to reply`}</b><div>${trade.to===me.id?'<button class="primary" data-accept="'+trade.id+'">ACCEPT</button>':''}<button class="secondary" data-decline="${trade.id}">${trade.to===me.id?'DECLINE':'CANCEL'}</button></div></div>`;}).join('')}${helpOpen?`<div class="game-modal"><div class="modal-card"><button class="modal-close" id="close-modal">×</button><h2>GAME KEYS</h2><div class="key-guide"><span><kbd>W A S D</kbd> Walk</span><span><kbd>Drag mouse</kbd> Look around</span><span><kbd>Wheel</kbd> Zoom</span><span><kbd>V</kbd> Full map</span><span><kbd>E</kbd> Pick a card nearby</span><span><kbd>1–8</kbd> Select your card</span><span><kbd>F</kbd> Claim a painting</span><span><kbd>?</kbd> Show keys</span><span><kbd>Esc</kbd> Close</span></div><p>Collect four pieces of the same picture. Trade with nearby players. Find the room that has your completed painting.</p></div></div>`:''}${inspectOpen?`<div class="game-modal"><div class="modal-card painting-modal"><button class="modal-close" id="close-modal">×</button><h2>${escape(STATIONS.find(station=>station.id===inspectOpen)?.name)}</h2><img src="${paintingUrl(inspectOpen)}" alt="Full painting in the room"><p>Compare this painting with the four pieces on your board.</p></div></div>`:''}`;
+  hud.innerHTML=`<div class="game-top"><div class="brand"><span class="brand-mark">Z</span><span>ART DISTRICT</span></div><div class="top-center"><span class="status-dot"></span>FIND YOUR PAINTING</div><div class="top-actions"><button id="help" class="room-chip">KEYS ?</button><button id="cards-toggle" class="room-chip">CARDS ${me.cards.length}</button><button id="fov" class="room-chip">FOV ${scene.fov()}°</button><button id="overview" class="room-chip">${scene.isOverview()?'BACK TO PLAYER':'SEE FULL MAP'}</button><button id="capture" class="room-chip">SAVE PHOTO</button><button id="room" class="room-chip">ROOM ${escape(code)}</button></div></div><div class="game-left"><div class="hud-box"><div class="hud-heading">DISTRICT MAP</div>${miniMapHtml()}</div><div class="hud-box puzzle-box"><div class="hud-heading">YOUR PICTURE <span>${progress}/4</span></div>${me.goal?puzzleHtml(me.goal,me.cards):''}<p>Collect all four matching pieces. Then find this painting in a room.</p></div></div><div class="game-right ${cardsOpen?'open':''}"><div class="hud-box hand-box"><div class="hud-heading">YOUR CARDS <span>${me.cards.length}/${view.handLimit}</span></div><div class="card-grid">${me.cards.map(card=>cardButton(card,'hand')).join('')}</div><p>Select a card to drop or trade it.</p></div>${room?`<div class="hud-box room-box"><div class="hud-heading">${escape(room.name)}</div><div class="room-picture"><img src="${paintingUrl(room.id)}" alt="Painting at ${escape(room.name)}"><div><strong>Room painting</strong><span>Compare with your picture</span></div></div><div class="room-actions"><button id="inspect" class="secondary">VIEW PAINTING</button><button id="claim" class="primary" ${progress<4?'disabled':''}>CLAIM MATCH</button></div><div class="hud-heading">CARDS HERE <span>${pile.length}</span></div><div class="card-grid pile-grid">${pile.slice(0,8).map(card=>cardButton(card,'pile')).join('')}</div>${pile.length>8?'<small>More cards here. Collect to see the next ones.</small>':''}${selectedCardId?'<button id="drop" class="text-button">DROP SELECTED CARD HERE</button>':''}</div>`:''}${trader?`<div class="hud-box trade-box"><div class="hud-heading">TRADE WITH ${escape(trader.name)}</div><div class="trader-list">${near.map(player=>`<button data-trader="${player.id}" class="${player.id===trader.id?'selected':''}">${escape(player.name)}</button>`).join('')}</div><div class="card-grid trade-grid">${trader.cards.map(card=>cardButton(card,'trade')).join('')}</div><button id="trade" class="primary" ${!selectedCardId||!selectedTakeId?'disabled':''}>OFFER SWAP</button><p>Select your card and one of their cards. Computer players swap straight away.</p></div>`:''}</div><div class="game-bottom"><div class="controls-hint"><b>WASD</b> WALK <span>•</span> <b>DRAG</b> LOOK <span>•</span> <b>WHEEL</b> ZOOM <span>•</span> <b>E</b> PICK CARD <span>•</span> <b>F</b> CLAIM <span>•</span> <b>V</b> MAP <span>•</span> <b>?</b> ALL KEYS</div></div><div class="touch-controls"><button data-key="w">▲</button><div><button data-key="a">◀</button><button data-key="s">▼</button><button data-key="d">▶</button></div></div>${view.trades.map(trade=>{const from=view!.players.find(player=>player.id===trade.from),to=view!.players.find(player=>player.id===trade.to);return `<div class="trade-request"><b>${trade.to===me.id?`${escape(from?.name)} wants to swap cards`:`Waiting for ${escape(to?.name)} to reply`}</b><div>${trade.to===me.id?'<button class="primary" data-accept="'+trade.id+'">ACCEPT</button>':''}<button class="secondary" data-decline="${trade.id}">${trade.to===me.id?'DECLINE':'CANCEL'}</button></div></div>`;}).join('')}${helpOpen?`<div class="game-modal"><div class="modal-card"><button class="modal-close" id="close-modal">×</button><h2>GAME KEYS</h2><div class="key-guide"><span><kbd>W A S D</kbd> Walk</span><span><kbd>Drag mouse</kbd> Look around</span><span><kbd>Wheel</kbd> Zoom</span><span><kbd>V</kbd> Full map</span><span><kbd>E</kbd> Pick a card nearby</span><span><kbd>1–8</kbd> Select your card</span><span><kbd>F</kbd> Claim a painting</span><span><kbd>?</kbd> Show keys</span><span><kbd>Esc</kbd> Close</span></div><p>Map numbers show cards in each room. Walk to a floating CARDS HERE sign and press E to pick up. Trade with nearby players, then find the matching painting.</p></div></div>`:''}${inspectOpen?`<div class="game-modal"><div class="modal-card painting-modal"><button class="modal-close" id="close-modal">×</button><h2>${escape(STATIONS.find(station=>station.id===inspectOpen)?.name)}</h2><img src="${paintingUrl(inspectOpen)}" alt="Full painting in the room"><p>Compare this painting with the four pieces on your board.</p></div></div>`:''}`;
   const rightPanel=hud.querySelector<HTMLElement>('.game-right')!;
   rightPanel.scrollTop=previousRightScroll;
+  const mapLegend=document.createElement('p');
+  mapLegend.className='map-legend';
+  mapLegend.textContent='Numbers show cards in each room';
+  hud.querySelector('.game-left .hud-box')?.append(mapLegend);
+  const guide=document.createElement('div');
+  guide.className='card-guide';
+  guide.setAttribute('role','status');
+  if(progress===4){
+    guide.innerHTML='<b>PICTURE READY</b><span>Find the room with this painting. Press F there.</span>';
+  }else if(room){
+    const message=me.cards.length>=view.handLimit?'Hand full. Drop or trade one card.':pile.length?'Press E or use this button to pick up a card.':'No cards left here. Try another room or trade.';
+    guide.innerHTML=`<b>${escape(room.name)} · ${pile.length} CARDS HERE</b><span>${message}</span>${pile.length&&me.cards.length<view.handLimit?'<button id="quick-collect">PICK UP CARD [E]</button>':''}`;
+  }else{
+    guide.innerHTML='<b>FIND CARDS</b><span>Walk into a coloured room. Map numbers show how many cards are there.</span>';
+  }
+  hud.append(guide);
+  guide.querySelector('#quick-collect')?.addEventListener('click',collectNearbyCard);
   rightPanel.addEventListener('wheel',event=>{
     event.preventDefault();
     event.stopPropagation();
@@ -159,7 +191,7 @@ function renderGame(){
 }
 function render(){
   const phase=view?.phase??'home';
-  if(phase!==lastPhase&&scene){scene.destroy();scene=null;helpOpen=false;inspectOpen=null;}
+  if(phase!==lastPhase){lastHudKey=null;if(scene){scene.destroy();scene=null;helpOpen=false;inspectOpen=null;}}
   lastPhase=phase;
   if(phase==='home')renderHome();else if(phase==='lobby')renderLobby();else if(phase==='ended')renderEnded();else renderGame();
 }
@@ -193,6 +225,7 @@ function makeScene(container:HTMLElement){
   for(const x of [-15,-5,5,15]){box(x,.018,0,.4,.025,6,cream);}
   const bulb=new THREE.MeshBasicMaterial({color:0xffdfaa});
   for(const x of [-24,-12,0,12,24])for(const z of [-3.9,3.9]){box(x,.7,z,.09,1.4,.09,dark);box(x,1.44,z,.45,.12,.45,bulb);}
+  const cardSigns=new Map<StationId,{canvas:HTMLCanvasElement;texture:THREE.CanvasTexture;count:number}>();
   for(const station of STATIONS){
     const side=Math.sign(station.z),accent=material(station.color,.56);
     // Room floors start beyond the road edge, so their top faces never fight the asphalt.
@@ -214,6 +247,12 @@ function makeScene(container:HTMLElement){
     painting.position.set(station.x,1.65,frameZ-side*.1);if(side>0)painting.rotation.y=Math.PI;world.add(painting);
     box(station.x,0,frameZ-side*.85,2.2,.12,1.25,dark);
     box(station.x+2.6,.45,station.z,1.05,.9,1.05,wood);box(station.x+2.6,.94,station.z,.82,.08,.82,accent);
+    for(let i=0;i<3;i++)box(station.x+2.52+i*.055,1.03+i*.035,station.z,.62,.025,.42,cream);
+    const halo=new THREE.Mesh(new THREE.RingGeometry(.72,.84,24),new THREE.MeshBasicMaterial({color:0xffd36f,side:THREE.DoubleSide,transparent:true,opacity:.8,depthWrite:false}));halo.rotation.x=-Math.PI/2;halo.position.set(station.x+2.6,.035,station.z);world.add(halo);
+    const signCanvas=document.createElement('canvas');signCanvas.width=512;signCanvas.height=256;
+    const signTexture=new THREE.CanvasTexture(signCanvas);signTexture.colorSpace=THREE.SRGBColorSpace;
+    const sign=new THREE.Sprite(new THREE.SpriteMaterial({map:signTexture,transparent:true,depthWrite:false}));sign.scale.set(2.9,1.45,1);sign.position.set(station.x+2.6,2.34,station.z);world.add(sign);
+    cardSigns.set(station.id,{canvas:signCanvas,texture:signTexture,count:-1});
     for(const offset of [-2.9,2.9]){
       const treeZ=station.z-side*4;
       box(station.x+offset,.25,treeZ,1.1,.5,1.1,material(0xb98b6d));
@@ -221,6 +260,20 @@ function makeScene(container:HTMLElement){
       box(station.x+offset,.8,treeZ,.12,.9,.12,wood);
     }
     box(station.x,1,station.z+side*8.9,3.6,.1,.1,accent);
+  }
+  function updateCardSigns(next:View){
+    for(const station of STATIONS){
+      const entry=cardSigns.get(station.id)!,count=next.roomCards[station.id]?.length??0;
+      if(entry.count===count)continue;
+      entry.count=count;
+      const ctx=entry.canvas.getContext('2d')!;
+      ctx.clearRect(0,0,512,256);
+      ctx.fillStyle='#1b3b4d';ctx.fillRect(22,28,468,200);
+      ctx.strokeStyle=count?'#f6c66e':'#83939b';ctx.lineWidth=12;ctx.strokeRect(22,28,468,200);
+      ctx.fillStyle=count?'#ffe5ad':'#c6d0d2';ctx.font='800 43px Arial';ctx.textAlign='center';ctx.fillText(count?'CARDS HERE':'NO CARDS',256,112);
+      ctx.font='700 51px Arial';ctx.fillText(count?`${count}  •  PRESS E`:'TRY ANOTHER ROOM',256,182);
+      entry.texture.needsUpdate=true;
+    }
   }
   const limbGeometry=new THREE.CylinderGeometry(1,1,1,10),headGeometry=new THREE.SphereGeometry(1,18,14);
   const meshes=new Map<string,THREE.Group>();
@@ -288,11 +341,11 @@ function makeScene(container:HTMLElement){
   }
   renderer.setAnimationLoop(frame);
   return {
-    update(next:View){const first=!current;current=next;if(first){const me=next.players.find(player=>player.id===next.selfId);if(me){focus.set(me.x,.8,me.z);camera.position.set(me.x,.8+Math.sin(pitch)*distanceFromPlayer,me.z+Math.cos(pitch)*distanceFromPlayer);camera.lookAt(focus);}}},
+    update(next:View){const first=!current;current=next;updateCardSigns(next);if(first){const me=next.players.find(player=>player.id===next.selfId);if(me){focus.set(me.x,.8,me.z);camera.position.set(me.x,.8+Math.sin(pitch)*distanceFromPlayer,me.z+Math.cos(pitch)*distanceFromPlayer);camera.lookAt(focus);}}},
     fov(){return camera.fov;},cycleFov(){camera.fov=camera.fov===65?75:camera.fov===75?85:65;camera.updateProjectionMatrix();},
     toggleOverview(){if(overview){overview=false;({yaw,pitch,distanceFromPlayer}=savedOrbit);}else{savedOrbit={yaw,pitch,distanceFromPlayer};overview=true;yaw=0;pitch=1.34;distanceFromPlayer=78;}},isOverview(){return overview;},
     capture(){renderer.render(world,camera);return new Promise<Blob|null>(resolve=>renderer.domElement.toBlob(resolve,'image/jpeg',.9));},
-    destroy(){disposed=true;observer.disconnect();renderer.setAnimationLoop(null);renderer.domElement.removeEventListener('pointerdown',down);renderer.domElement.removeEventListener('pointermove',move);renderer.domElement.removeEventListener('pointerup',up);renderer.domElement.removeEventListener('pointercancel',up);renderer.domElement.removeEventListener('wheel',wheel);const geometries=new Set<THREE.BufferGeometry>(),materials=new Set<THREE.Material>(),textures=new Set<THREE.Texture>();world.traverse(item=>{if(item instanceof THREE.Mesh){geometries.add(item.geometry);const list=Array.isArray(item.material)?item.material:[item.material];list.forEach(mat=>{materials.add(mat);if('map' in mat&&mat.map instanceof THREE.Texture)textures.add(mat.map);});}});geometries.forEach(item=>item.dispose());textures.forEach(item=>item.dispose());materials.forEach(item=>item.dispose());renderer.dispose();container.remove();}
+    destroy(){disposed=true;observer.disconnect();renderer.setAnimationLoop(null);renderer.domElement.removeEventListener('pointerdown',down);renderer.domElement.removeEventListener('pointermove',move);renderer.domElement.removeEventListener('pointerup',up);renderer.domElement.removeEventListener('pointercancel',up);renderer.domElement.removeEventListener('wheel',wheel);const geometries=new Set<THREE.BufferGeometry>(),materials=new Set<THREE.Material>(),textures=new Set<THREE.Texture>();world.traverse(item=>{if(item instanceof THREE.Mesh){geometries.add(item.geometry);const list=Array.isArray(item.material)?item.material:[item.material];list.forEach(mat=>{materials.add(mat);if('map' in mat&&mat.map instanceof THREE.Texture)textures.add(mat.map);});}});geometries.forEach(item=>item.dispose());textures.forEach(item=>item.dispose());materials.forEach(item=>item.dispose());cardSigns.forEach(item=>item.texture.dispose());world.traverse(item=>{if(item instanceof THREE.Sprite)item.material.dispose();});renderer.dispose();container.remove();}
   };
 }
 
@@ -305,7 +358,7 @@ document.addEventListener('keydown',event=>{
   if(key==='?'||key==='/'){helpOpen=!helpOpen;renderHud();}
   if(key==='v'){scene?.toggleOverview();renderHud();}
   if(key==='f'&&nearRoom())action('claim',{station:nearRoom()!.id});
-  if(key==='e'){const room=nearRoom();if(room){const pile=view.roomCards[room.id]??[],goal=view.goal;const wanted=pile.find(card=>card.painting===goal&&!self()?.cards.some(owned=>owned.painting===goal&&owned.piece===card.piece));const card=wanted??pile[0];if(card)action('collect',{station:room.id,cardId:card.id});else{inspectOpen=room.id;renderHud();}}}
+  if(key==='e')collectNearbyCard();
   if(/^[1-8]$/.test(key)){selectedCardId=self()?.cards[Number(key)-1]?.id??'';renderHud();}
 });
 document.addEventListener('keyup',event=>keys.delete(event.key.toLowerCase()));
