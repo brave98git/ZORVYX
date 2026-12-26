@@ -26,6 +26,14 @@ test('viewer sees public cards but only their own picture goal',()=>{
   assert.ok(view.players[1].cards.length===4);
   assert.equal(view.players[0].token,undefined);
 });
+test('chosen outfit is visible to other players and bots get different outfits',()=>{
+  const state=fixture();
+  state.players[0].outfit='summer';
+  act(state,state.players[0].id,{kind:'add-bot'},now);
+  const view=publicState(state,'p1');
+  assert.equal(view.players[0].outfit,'summer');
+  assert.equal(view.players.at(-1).outfit,'street');
+});
 test('movement keeps players inside mansion rooms and hall',()=>{
   const state=fixture();startMatch(state,state.players[0],now);
   const player=state.players[0],startX=player.x;

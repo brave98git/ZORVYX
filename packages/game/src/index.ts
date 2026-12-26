@@ -14,11 +14,13 @@ export const STATIONS = [
 export type StationId = typeof STATIONS[number]['id'];
 export const FACES = ['smile','wink','silly','cool','surprised'] as const;
 export const SUIT_COLORS = ['sunny','pink','mint','blue','purple'] as const;
+export const OUTFITS = ['casual','formal','red-check','striped','street','mustard','gym','summer'] as const;
 export type Face = typeof FACES[number];
 export type SuitColor = typeof SUIT_COLORS[number];
+export type Outfit = typeof OUTFITS[number];
 export type Card = { id:string; painting:StationId; piece:0|1|2|3 };
 export type Phase = 'lobby'|'active'|'ended';
-export type Player = { id:string; token:string; name:string; x:number; z:number; floor:number; bot:boolean; face:Face; suitColor:SuitColor; cards:Card[]; goal?:StationId; lastMove:number };
+export type Player = { id:string; token:string; name:string; x:number; z:number; floor:number; bot:boolean; face:Face; suitColor:SuitColor; outfit?:Outfit; cards:Card[]; goal?:StationId; lastMove:number };
 export type Trade = { id:string; from:string; to:string; giveCardId:string; takeCardId:string; createdAt:number };
 export type GameState = { layoutVersion:number; code:string; host:string; phase:Phase; players:Player[]; roomCards:Record<StationId,Card[]>; trades:Trade[]; winner:string|null; startedAt:number; updatedAt:number };
 export type Action = { kind:string; x?:number; z?:number; station?:string; cardId?:string; target?:string; giveCardId?:string; takeCardId?:string; tradeId?:string };
@@ -28,8 +30,8 @@ const distance = (a:{x:number;z:number},b:{x:number;z:number}) => Math.hypot(a.x
 const stationById = (id:unknown) => STATIONS.find(s=>s.id===id);
 const shuffle = <T>(list:T[]) => { for(let i=list.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[list[i],list[j]]=[list[j],list[i]];} return list; };
 
-export function makePlayer(id:string,token:string,name:string,now:number,bot=false,face:Face='smile',suitColor:SuitColor='sunny'):Player {
-  return {id,token,name:name.trim().slice(0,20),x:0,z:1,floor:0,bot,face,suitColor,cards:[],lastMove:now};
+export function makePlayer(id:string,token:string,name:string,now:number,bot=false,face:Face='smile',suitColor:SuitColor='sunny',outfit:Outfit='casual'):Player {
+  return {id,token,name:name.trim().slice(0,20),x:0,z:1,floor:0,bot,face,suitColor,outfit,cards:[],lastMove:now};
 }
 export function createRoom(code:string,player:Player,now:number):GameState {
   return {layoutVersion:2,code,host:player.id,phase:'lobby',players:[player],roomCards:emptyRooms(),trades:[],winner:null,startedAt:0,updatedAt:now};
@@ -58,7 +60,7 @@ export function publicState(state:GameState,viewer:string){
   const me=state.players.find(p=>p.id===viewer);
   return {
     code:state.code,host:state.host,phase:state.phase,updatedAt:state.updatedAt,
-    players:state.players.map(p=>({id:p.id,name:p.name,x:p.x,z:p.z,floor:p.floor,bot:p.bot,face:p.face,suitColor:p.suitColor,cards:p.cards,...(p.id===viewer?{goal:p.goal}:{})})),
+    players:state.players.map(p=>({id:p.id,name:p.name,x:p.x,z:p.z,floor:p.floor,bot:p.bot,face:p.face,suitColor:p.suitColor,outfit:p.outfit??'casual',cards:p.cards,...(p.id===viewer?{goal:p.goal}:{})})),
     roomCards:state.roomCards,trades:state.trades.filter(t=>t.from===viewer||t.to===viewer),winner:state.winner,
     selfId:viewer,isHost:state.host===viewer,handLimit:8,goal:me?.goal
   };
@@ -113,7 +115,7 @@ export function act(state:GameState,actorId:string,action:Action,now:number){
   if(action.kind==='add-bot'){
     if(state.phase!=='lobby'||state.host!==actor.id||state.players.length>=12)throw new Error('Cannot add a computer player');
     const number=state.players.filter(p=>p.bot).length+1;
-    state.players.push(makePlayer(crypto.randomUUID(),'',`Unit ${String(number).padStart(2,'0')}`,now,true));return;
+    state.players.push(makePlayer(crypto.randomUUID(),'',`Unit ${String(number).padStart(2,'0')}`,now,true,'smile','sunny',OUTFITS[(number-1)%OUTFITS.length]));return;
   }
   if(state.phase!=='active')throw new Error('This game is not active');
   if(action.kind==='use-stairs'){

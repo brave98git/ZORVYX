@@ -1,6 +1,6 @@
 import client from './client-bundle.js';
 import preview from './preview-bundle.js';
-import { act, advance, createRoom, FACES, makePlayer, publicState, SUIT_COLORS, type Face, type GameState, type SuitColor } from '../../../packages/game/src/index';
+import { act, advance, createRoom, FACES, makePlayer, OUTFITS, publicState, SUIT_COLORS, type Face, type GameState, type Outfit, type SuitColor } from '../../../packages/game/src/index';
 
 type Db = { prepare(sql: string): { bind(...args: unknown[]): { first<T>(): Promise<T | null>; run(): Promise<{ meta?: { changes?: number } }> } } };
 type Env = { DB: Db };
@@ -27,6 +27,7 @@ function codeOf(value: unknown) {
 }
 function faceOf(value: unknown): Face { return FACES.includes(value as Face) ? value as Face : 'smile'; }
 function suitColorOf(value: unknown): SuitColor { return SUIT_COLORS.includes(value as SuitColor) ? value as SuitColor : 'sunny'; }
+function outfitOf(value: unknown): Outfit { return OUTFITS.includes(value as Outfit) ? value as Outfit : 'casual'; }
 function tokenOf(request: Request) { return request.headers.get('authorization')?.replace(/^Bearer\s+/i, '') ?? ''; }
 async function load(db: Db, code: string) {
   const row = await db.prepare('SELECT state, revision FROM rooms WHERE code = ?').bind(code).first<{state:string;revision:number}>();
@@ -54,7 +55,7 @@ async function mutate(db: Db, code: string, token: string, fn: (state: GameState
   throw new Error('Room is busy; retry');
 }
 
-const page = `<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#182b3a"><title>PROJECT ZORVYX — The Mansion</title><meta name="description" content="Explore a two floor 3D mansion, collect picture cards, and find the matching painting."></head><body><div id="app"></div><script type="module" src="/app.js?v=4"></script></body></html>`;
+const page = `<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#182b3a"><title>PROJECT ZORVYX — The Mansion</title><meta name="description" content="Explore a two floor 3D mansion, collect picture cards, and find the matching painting."></head><body><div id="app"></div><script type="module" src="/app.js?v=5"></script></body></html>`;
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -68,7 +69,7 @@ export default {
     try {
       if (request.method === 'POST' && url.pathname === '/api/rooms') {
         const data = await body(request);
-        const player = makePlayer(crypto.randomUUID(), crypto.randomUUID(), nameOf(data.name), Date.now(), false, faceOf(data.face), suitColorOf(data.suitColor));
+        const player = makePlayer(crypto.randomUUID(), crypto.randomUUID(), nameOf(data.name), Date.now(), false, faceOf(data.face), suitColorOf(data.suitColor), outfitOf(data.outfit));
         for (let i = 0; i < 6; i++) {
           const code = Array.from(crypto.getRandomValues(new Uint8Array(6)), n => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[n % 32]).join('');
           const state = createRoom(code, player, Date.now());
@@ -81,7 +82,7 @@ export default {
       }
       if (request.method === 'POST' && url.pathname === '/api/rooms/join') {
         const data = await body(request); const code = codeOf(data.code); const name = nameOf(data.name);
-        const token = crypto.randomUUID(); const player = makePlayer(crypto.randomUUID(), token, name, Date.now(), false, faceOf(data.face), suitColorOf(data.suitColor));
+        const token = crypto.randomUUID(); const player = makePlayer(crypto.randomUUID(), token, name, Date.now(), false, faceOf(data.face), suitColorOf(data.suitColor), outfitOf(data.outfit));
         for (let attempt = 0; attempt < 5; attempt++) {
           const { state, revision } = await load(env.DB, code);
           if (state.phase !== 'lobby') throw new Error('This match has already started');

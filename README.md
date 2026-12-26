@@ -22,7 +22,7 @@ npm test
 
 ## How to play
 
-1. Enter a name and choose a face and suit colour. Make a room and share its six letter code, or join a friend's room.
+1. Enter a name and choose a face, badge colour, and one of eight outfits. Make a room and share its six letter code, or join a friend's room.
 2. The host starts with 5–12 players. **Add Computer Player** fills empty places for a solo test.
 3. Explore the ground floor and first floor. The map shows cards in rooms on your current floor. Use the central staircase to change floors. Walk to a **CARDS HERE** sign above a room's card table, then press **E** or the **PICK UP CARD** button. Your hand holds eight cards.
 4. Select one of your cards and a nearby player's card to offer a swap. Computer players swap immediately; real players accept or decline.
@@ -51,7 +51,7 @@ Rooms made with the earlier game rules cannot be used with this version; make a 
 
 | Path | Purpose |
 | --- | --- |
-| `apps/client/src/` | Three.js scene, original procedural paintings, interface |
+| `apps/client/src/` | Three.js scene, original procedural paintings, interface, and character outfits from the supplied `character_outfits.zip` |
 | `apps/worker/src/` | HTTP API and Cloudflare Worker |
 | `packages/game/src/` | Shared map, cards, trades, movement, win rules |
 | `database/`, `drizzle/` | D1 schema and committed migration |
