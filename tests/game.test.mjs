@@ -62,6 +62,19 @@ test('a human trade needs the other player to accept',()=>{
   act(state,to.id,{kind:'accept-trade',tradeId:state.trades[0].id},now);
   assert.equal(state.trades.length,0);assert.ok(from.cards.some(card=>card.id===take.id));
 });
+test('leaving a match releases cards and removes pending trades',()=>{
+  const state=fixture();state.players[1].bot=false;startMatch(state,state.players[0],now);
+  const leaver=state.players[0],nextHost=state.players[1],cards=leaver.cards.map(card=>card.id);
+  act(state,leaver.id,{kind:'offer-trade',target:nextHost.id,giveCardId:leaver.cards[0].id,takeCardId:nextHost.cards[0].id},now);
+  assert.equal(state.trades.length,1);
+  act(state,leaver.id,{kind:'leave'},now);
+  assert.equal(state.players.some(player=>player.id===leaver.id),false);
+  assert.equal(state.host,nextHost.id);
+  assert.equal(state.trades.length,0);
+  assert.equal(state.phase,'active');
+  assert.ok(cards.every(id=>Object.values(state.roomCards).flat().some(card=>card.id===id)));
+  assert.equal(state.players.reduce((count,player)=>count+player.cards.length,0)+Object.values(state.roomCards).flat().length,80);
+});
 test('four different pieces and the correct painting win the game',()=>{
   const state=fixture();startMatch(state,state.players[0],now);
   const player=state.players[0],goal=player.goal,room=STATIONS.find(station=>station.id===goal),wrong=STATIONS.find(station=>station.id!==goal);

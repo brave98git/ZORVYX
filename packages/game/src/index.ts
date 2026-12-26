@@ -91,6 +91,17 @@ function swapCards(from:Player,to:Player,giveCardId:string,takeCardId:string){
 export function act(state:GameState,actorId:string,action:Action,now:number){
   const actor=state.players.find(p=>p.id===actorId);
   if(!actor||actor.bot)throw new Error('Player not available');
+  if(action.kind==='leave'){
+    if(state.phase==='active'&&actor.cards.length){
+      const nearest=STATIONS.reduce((best,station)=>distance(actor,station)<distance(actor,best)?station:best,STATIONS[0]);
+      state.roomCards[nearest.id].push(...actor.cards);
+    }
+    state.players=state.players.filter(player=>player.id!==actor.id);
+    state.trades=state.trades.filter(trade=>trade.from!==actor.id&&trade.to!==actor.id);
+    if(state.host===actor.id)state.host=state.players.find(player=>!player.bot)?.id??'';
+    if(!state.players.some(player=>!player.bot))state.phase='ended';
+    return;
+  }
   if(action.kind==='start'){startMatch(state,actor,now);return;}
   if(action.kind==='add-bot'){
     if(state.phase!=='lobby'||state.host!==actor.id||state.players.length>=12)throw new Error('Cannot add a computer player');

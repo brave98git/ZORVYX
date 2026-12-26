@@ -17,6 +17,7 @@ All routes use JSON. Errors are `{ "error": "message" }` with a non 2xx status. 
 | `kind` | Additional fields | Rule |
 | --- | --- | --- |
 | `add-bot` | — | Host in lobby, up to 12 players |
+| `leave` | — | Remove the player from a lobby or match; active cards return to the nearest room |
 | `start` | — | Host in lobby, 5–12 players |
 | `move` | `x`, `z` numbers | Valid route, speed, and map bounds |
 | `collect` | `station`, `cardId` | Player within 4 units of room, card in that room, hand under 8 |

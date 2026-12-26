@@ -26,6 +26,8 @@
 .game-right::-webkit-scrollbar-thumb{background:#e8c18a;border:2px solid #213749;border-radius:10px}
 .side-jump{width:100%;margin-top:12px;padding:9px 12px;border:1px solid #e6bf86;border-radius:7px;background:#38566a;color:#ffe5bc;font:700 13px 'Barlow Condensed',Arial,sans-serif;letter-spacing:.1em}
 .side-jump:hover{background:#4b6e80}
+.game-top #exit-game{background:#5a3940;border-color:#efb5a4;color:#ffe3d8}
+.game-top #exit-game:hover{background:#81515a}
 .mini-room{display:grid;place-items:center}
 .mini-card-count{display:grid;place-items:center;width:23px;height:23px;border-radius:50%;background:#203749;color:#ffe4ad;border:1px solid #ffe4ad;font:800 14px 'Barlow Condensed',Arial,sans-serif;box-shadow:0 2px 7px #102331a8}
 .map-legend{margin:9px 0 0;color:#ffe1a8;font:700 12px 'Barlow Condensed',Arial,sans-serif;letter-spacing:.06em;text-align:center}

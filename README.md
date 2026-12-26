@@ -43,6 +43,8 @@ npm test
 
 Use **FOV** to switch the third person camera between 65°, 75°, and 85°. Use the **Room Cards** or **Trade Cards** button to jump down the cards panel. Touch controls appear on small screens.
 
+Use **EXIT GAME** at the top of the game screen to return home. Leaving releases your cards into the nearest room and removes you from the match.
+
 Rooms made with the earlier game rules cannot be used with this version; make a new room.
 
 ## Project layout
