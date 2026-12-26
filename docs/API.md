@@ -4,7 +4,7 @@ All routes use JSON. Errors are `{ "error": "message" }` with a non 2xx status. 
 
 | Method | Path | Request | Response |
 | --- | --- | --- | --- |
-| GET | `/api/health` | — | `{ "ok": true, "game": "PROJECT ZORVYX", "version": "0.2.0" }` |
+| GET | `/api/health` | — | `{ "ok": true, "game": "PROJECT ZORVYX", "version": "0.3.0" }` |
 | POST | `/api/rooms` | `{ "name": "Asha", "face": "silly", "suitColor": "pink" }` | `201` `{ "code", "token", "state" }` |
 | POST | `/api/rooms/join` | `{ "code": "ABC234", "name": "Ravi", "face": "cool", "suitColor": "blue" }` | `{ "code", "token", "state" }` |
 | GET | `/api/room?code=ABC234` | Bearer token | Viewer state |
@@ -20,6 +20,7 @@ All routes use JSON. Errors are `{ "error": "message" }` with a non 2xx status. 
 | `leave` | — | Remove the player from a lobby or match; active cards return to the nearest room |
 | `start` | — | Host in lobby, 5–12 players |
 | `move` | `x`, `z` numbers | Valid route, speed, and map bounds |
+| `use-stairs` | — | Within 3 units of the central staircase; switches between ground and first floor |
 | `collect` | `station`, `cardId` | Player within 4 units of room, card in that room, hand under 8 |
 | `drop` | `station`, `cardId` | Player within 4 units of room, card in player's hand |
 | `offer-trade` | `target`, `giveCardId`, `takeCardId` | Player IDs/cards valid, distance at most 3.5 units; bot trades finish immediately |
@@ -31,6 +32,6 @@ Station IDs: `arcade`, `market`, `garden`, `studio`, `hotel`, `tram`, `homes`, `
 
 ## Viewer state
 
-Responses contain `code`, `phase` (`lobby`, `active`, `ended`), `host`, `players`, `roomCards`, `trades`, `winner`, `selfId`, `isHost`, `handLimit`, and the requesting player's `goal`. Each player exposes `id`, `name`, `x`, `z`, `bot`, `face`, `suitColor`, and `cards`. The requesting player's goal is private until the end. Guest tokens never appear in viewer state. A card is `{ "id": "...", "painting": "arcade", "piece": 0 }`; pieces 0–3 correspond to the four quarters.
+Responses contain `code`, `phase` (`lobby`, `active`, `ended`), `host`, `players`, `roomCards`, `trades`, `winner`, `selfId`, `isHost`, `handLimit`, and the requesting player's `goal`. Each player exposes `id`, `name`, `x`, `z`, `floor` (0 ground, 1 first), `bot`, `face`, `suitColor`, and `cards`. Room actions and trades require players to be on the same floor. The requesting player's goal is private until the end. Guest tokens never appear in viewer state. A card is `{ "id": "...", "painting": "arcade", "piece": 0 }`; pieces 0–3 correspond to the four quarters.
 
-The server stores one JSON room row in D1 and uses optimistic revision checks for concurrent updates. Clients poll `GET /api/room`; actions return the new state immediately. Trade offers expire after 60 seconds. An old room created before the picture hunt update returns an error and requires a new code.
+The server stores one JSON room row in D1 and uses optimistic revision checks for concurrent updates. Clients poll `GET /api/room`; actions return the new state immediately. Trade offers expire after 60 seconds. A room created with an older map returns an error and requires a new code.

@@ -1,4 +1,4 @@
-# PROJECT ZORVYX — The Art District
+# PROJECT ZORVYX — The Mansion
 
 A multiplayer 3D picture hunt. Each player gets a secret picture to complete. Collect its four cards, swap cards with nearby players, then find the room displaying that exact painting. The first correct claim wins.
 
@@ -24,7 +24,7 @@ npm test
 
 1. Enter a name and choose a face and suit colour. Make a room and share its six letter code, or join a friend's room.
 2. The host starts with 5–12 players. **Add Computer Player** fills empty places for a solo test.
-3. Your puzzle board shows the pieces you have found. The number in each coloured room on the map shows how many cards are there. Walk to the floating **CARDS HERE** sign above a room's card table, then press **E** or the **PICK UP CARD** button. Your hand holds eight cards.
+3. Explore the ground floor and first floor. The map shows cards in rooms on your current floor. Use the central staircase to change floors. Walk to a **CARDS HERE** sign above a room's card table, then press **E** or the **PICK UP CARD** button. Your hand holds eight cards.
 4. Select one of your cards and a nearby player's card to offer a swap. Computer players swap immediately; real players accept or decline.
 5. Once you have pieces 1, 2, 3, and 4 of your picture, go to the room with that painting and press **Claim This Painting**.
 
@@ -35,6 +35,7 @@ npm test
 | Mouse wheel over the world | Zoom camera |
 | Mouse wheel over the cards panel | Scroll through cards, room actions, and trades |
 | V | Full map / player view |
+| X | Use the central staircase to change floors |
 | E | Pick up a nearby card |
 | 1–8 | Select a card in your hand |
 | F | Claim the painting in your room |
@@ -59,6 +60,6 @@ Rooms made with the earlier game rules cannot be used with this version; make a 
 | `docs/ARCHITECTURE.md` | Design and current limits |
 | `scripts/` | Build and local server |
 
-This is an npm workspace monorepo. `npm run build` bundles the client and Worker into `dist/server/index.js` for the hosted site. The local server uses the same Worker with a Node SQLite adapter. The game uses original code drawn paintings and procedural buildings. No third party game artwork is included.
+This is an npm workspace monorepo. `npm run build` bundles the client and Worker into `dist/server/index.js` for the hosted site. The local server uses the same Worker with a Node SQLite adapter. The game uses original code drawn paintings and an original procedural Three.js mansion. No third party game artwork is included.
 
 Guest room tokens stay in browser session storage. The Worker checks movement, card ownership, trade proximity, and claims. Room state is saved in D1 with revision checked updates. This release uses HTTP polling and guest sessions; it does not include accounts, matchmaking, purchases, or production scale networking.

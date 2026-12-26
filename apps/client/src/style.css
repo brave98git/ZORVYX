@@ -38,3 +38,12 @@
 .card-guide button:hover{background:#fff0c5}
 @media(max-width:900px){.card-guide{left:185px;right:10px;transform:none;width:auto;min-width:0;top:85px;gap:5px;padding:8px}.card-guide b{font-size:13px}.card-guide span{font-size:11px}}
 @media(max-width:600px){.card-guide{left:155px;right:8px;top:79px}.card-guide b{font-size:12px}.card-guide span{font-size:10px}.mini-card-count{width:18px;height:18px;font-size:11px}.map-legend{font-size:10px}}
+.floor-map-label{display:flex;justify-content:space-between;gap:5px;margin:9px 0 7px;color:#ffe4b6;font:700 12px 'Barlow Condensed',Arial,sans-serif;letter-spacing:.08em}
+.floor-map-label span{font-size:10px;color:#b9d4ca;white-space:nowrap}
+#minimap{height:124px;background:repeating-linear-gradient(90deg,#9a876344 0 1px,transparent 1px 10%),#172e2d;border:2px solid #b69b76}
+.mini-hall{top:59%;height:35%;background:#a68d6b88;border-top:2px solid #e4cda8}
+.mini-room{height:44%;border:2px solid #ecd8bc;box-shadow:inset 0 0 0 3px #202a2a88}
+.mini-stairs{position:absolute;left:50%;top:77%;transform:translate(-50%,-50%);width:20px;height:20px;display:grid;place-items:center;border:1px solid #ffe3a2;background:#493d30;color:#ffe3a2;font-weight:800;z-index:2}
+.game-top #stairs{border-color:#e7ca90;color:#ffe5ad;background:#455345}
+.game-top #stairs:disabled{opacity:.53}
+@media(max-width:600px){.floor-map-label{font-size:10px}.floor-map-label span{font-size:8px}#minimap{height:105px}}

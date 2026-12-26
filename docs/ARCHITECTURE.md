@@ -6,12 +6,12 @@
 
 ## Packages and state
 
-- `packages/game` defines the district coordinates, passable paths, card and trade rules, and winner check. The Worker imports this package for authoritative actions. The client imports map data and movement checks for immediate feedback.
-- `apps/client` renders the district in Three.js, draws original paintings on Canvas, and shows cards, puzzle board, map, trade offers, and controls. The world uses a third person camera with adjustable field of view and a full map view.
+- `packages/game` defines mansion floors, room coordinates, passable paths, card and trade rules, and winner check. The Worker imports this package for authoritative actions. The client imports map data and movement checks for immediate feedback.
+- `apps/client` renders an original procedural mansion in Three.js, draws original paintings on Canvas, and shows cards, puzzle board, floor map, trade offers, and controls. The world uses a third person camera with adjustable field of view and a cutaway full map view.
 - `apps/worker` serves the client and API from one origin. Guest tokens identify room members. D1 stores room JSON with a revision number. Compare and swap writes avoid silently losing simultaneous actions.
 - `scripts/dev.mjs` runs the built Worker locally with a SQLite adapter and serves a development only preview image upload route. The hosted Worker has no preview upload route.
 
-The district has a central street, crossing lanes, and ten rooms. Buildings and paintings are procedural original art. The palette uses warm plaster, brick, greenery, blue water, and varied shop fronts to make areas easier to recognise.
+The mansion has a grand hall and five rooms on each of two floors. The central staircase switches floors; room actions and trading require players to be on the same floor. The current floor is shown as a cutaway so room interiors remain visible. The mansion, furniture, and paintings are procedural original art. Oak, limestone, brass, rugs, and each room's colour make areas easier to recognise.
 
 ## Current limits
 

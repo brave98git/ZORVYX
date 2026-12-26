@@ -52,3 +52,12 @@ test('home page serves the captured gameplay image',async()=>{
   assert.equal(image.headers.get('content-type'),'image/jpeg');
   assert.ok((await image.arrayBuffer()).byteLength>10000);
 });
+
+test('old map rooms ask players to make a new room',async()=>{
+  const created=await request('/api/rooms','POST',{name:'Asha'});
+  const row=db.rows.get(created.data.code),state=JSON.parse(row.state);
+  delete state.layoutVersion;row.state=JSON.stringify(state);
+  const response=await request(`/api/room?code=${created.data.code}`,'GET',undefined,created.data.token);
+  assert.equal(response.status,400);
+  assert.match(response.data.error,/old map/);
+});

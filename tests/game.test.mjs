@@ -11,6 +11,7 @@ test('a match deals four cards each and places the rest in rooms',()=>{
   const state=fixture();startMatch(state,state.players[0],now);
   assert.equal(state.phase,'active');
   assert.ok(state.players.every(player=>player.cards.length===4&&player.goal));
+  assert.ok(state.players.every(player=>canMove(player,{x:player.x,z:-10})));
   assert.equal(state.players.reduce((count,player)=>count+player.cards.length,0)+Object.values(state.roomCards).flat().length,80);
   assert.equal(new Set([...state.players.flatMap(player=>player.cards),...Object.values(state.roomCards).flat()].map(card=>card.id)).size,80);
   assert.ok(state.players.every(player=>player.cards.some(card=>card.painting===player.goal&&card.piece===0)));
@@ -24,24 +25,38 @@ test('viewer sees public cards but only their own picture goal',()=>{
   assert.ok(view.players[1].cards.length===4);
   assert.equal(view.players[0].token,undefined);
 });
-test('movement keeps players inside walkable rooms and streets',()=>{
+test('movement keeps players inside mansion rooms and hall',()=>{
   const state=fixture();startMatch(state,state.players[0],now);
   const player=state.players[0],startX=player.x;
-  assert.equal(canMove({x:4,z:0},{x:4,z:4}),false);
+  assert.equal(canMove({x:4,z:-2.9},{x:4,z:-4}),false);
   assert.throws(()=>act(state,player.id,{kind:'move',x:100,z:0},now+100),/blocked/);
   assert.throws(()=>act(state,player.id,{kind:'move',x:20,z:0},now+100),/fast/);
   act(state,player.id,{kind:'move',x:startX+.8,z:player.z},now+100);
   assert.equal(player.x,startX+.8);
 });
 test('a player can walk straight through a room entrance',()=>{
-  assert.equal(canMove({x:-2.4,z:-2.9},{x:-2.4,z:-3.5}),true);
+  assert.equal(canMove({x:-1.4,z:-2.9},{x:-1.4,z:-3.5}),true);
   assert.equal(canMove({x:-3.6,z:-2.9},{x:-3.6,z:-3.5}),false);
+  assert.equal(canMove({x:1,z:-9.8},{x:2.6,z:-9.8}),false);
+});
+test('stairs connect two floors and room actions stay on the right floor',()=>{
+  const state=fixture();startMatch(state,state.players[0],now);
+  const player=state.players[0],upstairs=STATIONS.find(room=>room.floor===1),card=state.roomCards[upstairs.id][0];
+  player.x=upstairs.x;player.z=upstairs.z;
+  assert.throws(()=>act(state,player.id,{kind:'collect',station:upstairs.id,cardId:card.id},now),/closer/);
+  assert.throws(()=>act(state,player.id,{kind:'use-stairs'},now),/stairs/);
+  player.x=0;player.z=1.6;
+  act(state,player.id,{kind:'use-stairs'},now);
+  assert.equal(player.floor,1);
+  player.x=upstairs.x;player.z=upstairs.z;
+  act(state,player.id,{kind:'collect',station:upstairs.id,cardId:card.id},now);
+  assert.ok(player.cards.some(item=>item.id===card.id));
 });
 test('players collect and drop picture cards at a nearby room',()=>{
   const state=fixture();startMatch(state,state.players[0],now);
   const player=state.players[0],room=STATIONS[0],card=state.roomCards[room.id][0];
   assert.throws(()=>act(state,player.id,{kind:'collect',station:room.id,cardId:card.id},now),/closer/);
-  player.x=room.x;player.z=room.z;
+  player.x=room.x;player.z=room.z;player.floor=room.floor;
   act(state,player.id,{kind:'collect',station:room.id,cardId:card.id},now);
   assert.equal(player.cards.length,5);assert.ok(player.cards.some(item=>item.id===card.id));
   act(state,player.id,{kind:'drop',station:room.id,cardId:card.id},now);
@@ -79,13 +94,13 @@ test('four different pieces and the correct painting win the game',()=>{
   const state=fixture();startMatch(state,state.players[0],now);
   const player=state.players[0],goal=player.goal,room=STATIONS.find(station=>station.id===goal),wrong=STATIONS.find(station=>station.id!==goal);
   assert.equal(hasPicture(player.cards,goal),false);
-  player.x=room.x;player.z=room.z;
+  player.x=room.x;player.z=room.z;player.floor=room.floor;
   assert.throws(()=>act(state,player.id,{kind:'claim',station:goal},now),/4 pieces/);
   player.cards=[0,1,2,3].map(piece=>({id:`piece-${piece}`,painting:goal,piece}));
   assert.equal(hasPicture(player.cards,goal),true);
-  player.x=wrong.x;player.z=wrong.z;
+  player.x=wrong.x;player.z=wrong.z;player.floor=wrong.floor;
   assert.throws(()=>act(state,player.id,{kind:'claim',station:wrong.id},now),/not the matching/);
-  player.x=room.x;player.z=room.z;
+  player.x=room.x;player.z=room.z;player.floor=room.floor;
   act(state,player.id,{kind:'claim',station:goal},now);
   assert.equal(state.phase,'ended');assert.equal(state.winner,player.name);
 });
