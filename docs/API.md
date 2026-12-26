@@ -32,6 +32,6 @@ Station IDs: `arcade`, `market`, `garden`, `studio`, `hotel`, `tram`, `homes`, `
 
 ## Viewer state
 
-Responses contain `code`, `phase` (`lobby`, `active`, `ended`), `host`, `players`, `roomCards`, `trades`, `winner`, `selfId`, `isHost`, `handLimit`, and the requesting player's `goal`. Each player exposes `id`, `name`, `x`, `z`, `floor` (0 ground, 1 first), `bot`, `face`, `suitColor`, and `cards`. Room actions and trades require players to be on the same floor. The requesting player's goal is private until the end. Guest tokens never appear in viewer state. A card is `{ "id": "...", "painting": "arcade", "piece": 0 }`; pieces 0–3 correspond to the four quarters.
+Responses contain `code`, `phase` (`lobby`, `active`, `ended`), `updatedAt`, `host`, `players`, `roomCards`, `trades`, `winner`, `selfId`, `isHost`, `handLimit`, and the requesting player's `goal`. Each player exposes `id`, `name`, `x`, `z`, `floor` (0 ground, 1 first), `bot`, `face`, `suitColor`, and `cards`. Room actions and trades require players to be on the same floor. The requesting player's goal is private until the end. Guest tokens never appear in viewer state. A card is `{ "id": "...", "painting": "arcade", "piece": 0 }`; pieces 0–3 correspond to the four quarters.
 
 The server stores one JSON room row in D1 and uses optimistic revision checks for concurrent updates. Clients poll `GET /api/room`; actions return the new state immediately. Trade offers expire after 60 seconds. A room created with an older map returns an error and requires a new code.

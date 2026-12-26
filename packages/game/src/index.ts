@@ -57,7 +57,7 @@ export function hasPicture(cards:Card[],painting:StationId):boolean {
 export function publicState(state:GameState,viewer:string){
   const me=state.players.find(p=>p.id===viewer);
   return {
-    code:state.code,host:state.host,phase:state.phase,
+    code:state.code,host:state.host,phase:state.phase,updatedAt:state.updatedAt,
     players:state.players.map(p=>({id:p.id,name:p.name,x:p.x,z:p.z,floor:p.floor,bot:p.bot,face:p.face,suitColor:p.suitColor,cards:p.cards,...(p.id===viewer?{goal:p.goal}:{})})),
     roomCards:state.roomCards,trades:state.trades.filter(t=>t.from===viewer||t.to===viewer),winner:state.winner,
     selfId:viewer,isHost:state.host===viewer,handLimit:8,goal:me?.goal

@@ -20,6 +20,7 @@ test('a match deals four cards each and places the rest in rooms',()=>{
 test('viewer sees public cards but only their own picture goal',()=>{
   const state=fixture();startMatch(state,state.players[0],now);
   const view=publicState(state,'p0');
+  assert.equal(view.updatedAt,state.updatedAt);
   assert.equal(view.goal,state.players[0].goal);
   assert.equal(view.players[1].goal,undefined);
   assert.ok(view.players[1].cards.length===4);

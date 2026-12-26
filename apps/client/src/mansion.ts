@@ -29,16 +29,7 @@ export function buildMansion(world:THREE.Scene){
     const mesh=new THREE.Mesh(new THREE.PlaneGeometry(w,.8),new THREE.MeshBasicMaterial({map:texture,side:THREE.DoubleSide}));mesh.position.set(x,y,z);parent.add(mesh);
   };
   const signMap=new Map<StationId,{canvas:HTMLCanvasElement;texture:THREE.CanvasTexture;count:number}>();
-  const lowerShell=new THREE.Group();world.add(lowerShell);
-  box(lowerShell,0,1.85,-5,50.4,3.7,20.4,limestone);
-  for(const x of [-22,-12,-2,8,18]){
-    box(lowerShell,x,2.05,5.27,2.8,2.65,.12,darkOak);
-    box(lowerShell,x,2.05,5.36,2.45,2.35,.08,glass);
-    box(lowerShell,x,2.05,5.42,.12,2.4,.08,oak);
-    box(lowerShell,x,2.05,5.42,2.5,.1,.08,oak);
-  }
-  for(const x of [-25.1,-15,-5,5,15,25.1])box(lowerShell,x,3.85,5.45,.24,.25,.32,brass);
-  // Only the active floor is rendered. This cutaway leaves the mansion rooms visible from above.
+  // Only the player's current floor is rendered, keeping the camera inside its rooms.
   for(let floor=0;floor<2;floor++){
     const group=levels[floor],base=floor*FLOOR_HEIGHT;
     const wallpaper=mat(floor?0xd7d1c2:0xd7ccb9);
@@ -52,13 +43,20 @@ export function buildMansion(world:THREE.Scene){
     for(const x of [-22,-12,-2,8,18]){
       box(group,x,base+.049,.3,.07,.012,2.6,brass);
     }
-    // The outer shell and hall wall give the cutaway a clear closed-building silhouette.
+    // Full-height outer walls and a ceiling keep the first-person camera indoors.
     box(group,0,base+1.95,-15.15,50.4,3.9,.55,limestone);
     box(group,-25.15,base+1.95,-5, .55,3.9,20.7,limestone);
     box(group,25.15,base+1.95,-5,.55,3.9,20.7,limestone);
-    // The front facade is cut at waist height so the camera can see inside.
-    box(group,0,base+.45,5.2,50.4,.9,.5,limestone);
-    box(group,0,base+.93,5.2,50.4,.12,.6,brass);
+    box(group,0,base+.54,5.2,50.4,1.08,.5,limestone);
+    box(group,0,base+3.52,5.2,50.4,.76,.5,limestone);
+    for(let x=-25;x<=25;x+=5)box(group,x,base+2.18,5.2,2.82,2.2,.5,limestone);
+    for(let x=-22.5;x<25;x+=5){
+      box(group,x,base+2.2,5.18,2.18,2.12,.14,darkOak);
+      box(group,x,base+2.2,5.06,1.94,1.88,.08,glass);
+      box(group,x,base+2.2,5.01,.08,1.9,.1,oak);
+      box(group,x,base+2.2,5.0,1.94,.08,.1,oak);
+    }
+    box(group,0,base+1.1,4.91,50.4,.09,.12,brass);
     for(const x of [-25.1,-15,-5,5,15,25.1]){
       box(group,x,base+1.85,-9.5,.28,3.7,11.3,wallpaper);
       box(group,x,base+.24,-9.5,.38,.34,11.3,darkOak);
@@ -67,12 +65,12 @@ export function buildMansion(world:THREE.Scene){
     for(const x of [-20,-10,0,10,20]){
       const station=STATIONS.find(item=>item.floor===floor&&item.x===x)!;
       const accent=mat(station.color,.9);
-      box(group,x-3.24,base+1.9,-3.25,3.52,3.8,.3,wallpaper);
-      box(group,x+3.24,base+1.9,-3.25,3.52,3.8,.3,wallpaper);
-      box(group,x,base+3.47,-3.25,3.06,.67,.34,wallpaper);
-      box(group,x-1.51,base+1.55,-3.03,.13,3.05,.24,oak);
-      box(group,x+1.51,base+1.55,-3.03,.13,3.05,.24,oak);
-      box(group,x,base+3.06,-3.02,3.12,.14,.26,darkOak);
+      box(group,x-3.575,base+1.9,-3.25,2.85,3.8,.3,wallpaper);
+      box(group,x+3.575,base+1.9,-3.25,2.85,3.8,.3,wallpaper);
+      box(group,x,base+3.47,-3.25,4.3,.67,.34,wallpaper);
+      box(group,x-2.15,base+1.55,-3.03,.13,3.05,.24,oak);
+      box(group,x+2.15,base+1.55,-3.03,.13,3.05,.24,oak);
+      box(group,x,base+3.06,-3.02,4.3,.14,.26,darkOak);
       plaque(group,station.name,x,base+3.45,-3.01,3);
       box(group,x,base+.055,-9.7,7.5,.055,8.6,accent);
       box(group,x,base+.072,-9.7,6.9,.035,8,mat(0xc9bba6));
@@ -119,29 +117,25 @@ export function buildMansion(world:THREE.Scene){
         sphere(group,x+Math.cos(angle)*.64,base+3.12,.25+Math.sin(angle)*.64,.14,mat(0xffe7bb,.25));
       }
     }
-    for(const z of [-15.1,5.1])box(group,0,base+3.95,z,50.7,.22,.72,limestone);
-    for(const x of [-25.1,25.1])box(group,x,base+3.95,-5,.72,.22,20.7,limestone);
+    box(group,0,base+4.02,-5,50.7,.18,20.7,plaster);
+    for(const z of [-14.8,4.8])box(group,0,base+3.82,z,49.6,.16,.24,brass);
     if(floor===0){
-      for(let step=0;step<10;step++){
-        const h=(step+1)*FLOOR_HEIGHT/10;
-        box(group,0,base+h/2,.5+step*.4,3.2,h,.39,oak);
-        box(group,0,base+h,.5+step*.4,3.2,.1,.42,marble);
+      for(const side of [-1,1]){
+        for(let step=0;step<10;step++){
+          const h=(step+1)*FLOOR_HEIGHT/10;
+          box(group,side*3.75,base+h/2,.5+step*.4,2.1,h,.39,oak);
+          box(group,side*3.75,base+h,.5+step*.4,2.1,.1,.42,marble);
+        }
+        box(group,side*2.5,base+1.75,2.3,.1,3.5,4.2,brass);
+        for(let z=.4;z<4.5;z+=.7)cylinder(group,side*2.5,base+1.2,z,.05,.05,2.3,brass,8);
       }
-      for(const x of [-1.85,1.85]){
-        box(group,x,base+1.75,2.3,.1,3.5,4.2,brass);
-        for(let z=.4;z<4.5;z+=.7)cylinder(group,x,base+1.2,z,.05,.05,2.3,brass,8);
-      }
+      box(group,0,base+.1,1.6,2.8,.16,2.4,marble);
     }else{
       box(group,0,base+.08,2.1,4.1,.16,4.8,darkOak);
       for(const x of [-2.2,2.2])box(group,x,base+.65,2.1,.12,1.3,4.7,brass);
     }
     plaque(group,floor===0?'Ground Floor · Grand Hall':'First Floor · Gallery',0,base+2.85,4.91,8);
   }
-  // Dark grounds and a stone plinth frame the complete mansion in the overview.
-  const grounds=mat(0x384637);
-  const exterior=new THREE.Group();world.add(exterior);
-  box(exterior,0,-.82,-5,68,.9,34,grounds);
-  box(exterior,0,-.34,-5,52,.2,22,limestone);
   const updateSigns=(state:MansionState)=>{
     for(const station of STATIONS){
       const entry=signMap.get(station.id)!,count=state.roomCards[station.id]?.length??0;
@@ -155,7 +149,7 @@ export function buildMansion(world:THREE.Scene){
     }
   };
   return {
-    setFloor(floor:number,overview=false){levels[0].visible=floor===0;levels[1].visible=floor===1;lowerShell.visible=floor===1&&overview;},
+    setFloor(floor:number){levels[0].visible=floor===0;levels[1].visible=floor===1;},
     updateSigns,
     dispose(){signMap.forEach(entry=>entry.texture.dispose());}
   };

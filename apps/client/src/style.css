@@ -47,3 +47,13 @@
 .game-top #stairs{border-color:#e7ca90;color:#ffe5ad;background:#455345}
 .game-top #stairs:disabled{opacity:.53}
 @media(max-width:600px){.floor-map-label{font-size:10px}.floor-map-label span{font-size:8px}#minimap{height:105px}}
+.floor-modal{width:min(900px,100%)}
+.floor-modal-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;margin:18px 0}
+.floor-modal-grid section{min-width:0;padding:14px;background:#ded2ba;border:1px solid #a58b6d}
+.mansion-mini-map.full{height:175px;position:relative;background:#203530;border:2px solid #866946;overflow:hidden}
+.floor-room-list{display:grid;gap:6px;margin-top:12px}
+.floor-room-list span{display:flex;align-items:center;gap:8px;font-size:12px;color:#273c3b}
+.floor-room-list i{width:11px;height:11px;flex:none;border:1px solid #806c53}
+.floor-room-list b{margin-left:auto;color:#374c48}
+@media(max-width:650px){.floor-modal-grid{grid-template-columns:1fr;gap:12px}.mansion-mini-map.full{height:120px}}
+.aim-dot{position:absolute;left:50%;top:50%;width:9px;height:9px;transform:translate(-50%,-50%);border:1.5px solid #fff2d3;border-radius:50%;box-shadow:0 0 0 2px #172b29aa,0 0 10px #fff8dc99;pointer-events:none;z-index:1}

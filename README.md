@@ -31,10 +31,9 @@ npm test
 | Key | Action |
 | --- | --- |
 | W A S D or arrow keys | Walk |
-| Drag mouse | Look around the world |
-| Mouse wheel over the world | Zoom camera |
+| Drag mouse | Look around in first person |
 | Mouse wheel over the cards panel | Scroll through cards, room actions, and trades |
-| V | Full map / player view |
+| V | Open or close the full floor map |
 | X | Use the central staircase to change floors |
 | E | Pick up a nearby card |
 | 1–8 | Select a card in your hand |
@@ -42,7 +41,7 @@ npm test
 | ? | Show all keys |
 | Esc | Close an open panel |
 
-Use **FOV** to switch the third person camera between 65°, 75°, and 85°. Use the **Room Cards** or **Trade Cards** button to jump down the cards panel. Touch controls appear on small screens.
+The camera stays in first person. Use **FOV** to switch between 65°, 75°, and 85°. Use the **Room Cards** or **Trade Cards** button to jump down the cards panel. Touch controls appear on small screens.
 
 Use **EXIT GAME** at the top of the game screen to return home. Leaving releases your cards into the nearest room and removes you from the match.
 
