@@ -37,7 +37,7 @@ export function createRoom(code:string,player:Player,now:number):GameState {
   return {layoutVersion:2,code,host:player.id,phase:'lobby',players:[player],roomCards:emptyRooms(),trades:[],winner:null,startedAt:0,updatedAt:now};
 }
 export function canOccupy(x:number,z:number):boolean {
-  if(!Number.isFinite(x)||!Number.isFinite(z)||Math.abs(x)>24||z < -14||z > 4)return false;
+  if(!Number.isFinite(x)||!Number.isFinite(z)||Math.abs(x)>24||z < -14||z > 4.8)return false;
   if(z>=-3.2)return true;
   const center=[-20,-10,0,10,20].find(value=>Math.abs(x-value)<=4);
   if(center===undefined)return false;
@@ -130,9 +130,11 @@ export function act(state:GameState,actorId:string,action:Action,now:number){
     actor.x=x;actor.z=z;
     // The two side flights are real walkable stairs. Crossing a landing changes
     // floors and places the player on the matching landing of the other level.
-    const onStairX=Math.abs(x)>2.5&&Math.abs(x)<4.9;
-    if(actor.floor===0&&onStairX&&z>3.55){actor.floor=1;actor.z=2.1;}
-    else if(actor.floor===1&&onStairX&&z<.55){actor.floor=0;actor.z=3.55;}
+    // The central staircase is a continuous walkable ramp. Crossing its top
+    // landing changes floors and places the player on the matching landing.
+    const onStairs=Math.abs(x)<1.85 || (Math.abs(x)>2.5&&Math.abs(x)<4.9);
+    if(actor.floor===0&&onStairs&&z>3.55){actor.floor=1;actor.z=2.1;}
+    else if(actor.floor===1&&onStairs&&z<.65){actor.floor=0;actor.z=3.7;}
     actor.lastMove=now;return;
   }
   const station=stationById(action.station);

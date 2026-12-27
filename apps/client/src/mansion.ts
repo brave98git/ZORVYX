@@ -121,19 +121,24 @@ export function buildMansion(world:THREE.Scene){
     box(group,0,base+4.02,-5,50.7,.18,20.7,plaster);
     for(const z of [-14.8,4.8])box(group,0,base+3.82,z,49.6,.16,.24,brass);
     if(floor===0){
-      for(const side of [-1,1]){
-        for(let step=0;step<10;step++){
-          const h=(step+1)*FLOOR_HEIGHT/10;
-          box(group,side*3.75,base+h/2,.5+step*.4,2.1,h,.39,oak);
-          box(group,side*3.75,base+h,.5+step*.4,2.1,.1,.42,marble);
-        }
-        box(group,side*2.5,base+1.75,2.3,.1,3.5,4.2,brass);
-        for(let z=.4;z<4.5;z+=.7)cylinder(group,side*2.5,base+1.2,z,.05,.05,2.3,brass,8);
+      // Grand central staircase: deep timber treads, pale stone nosings and a
+      // continuous brass handrail make the route readable in first person.
+      for(let step=0;step<10;step++){
+        const h=(step+1)*FLOOR_HEIGHT/10;
+        const z=1.72+step*.31;
+        box(group,0,base+h/2,z,3.15,h,.34,oak);
+        box(group,0,base+h+.035,z,3.2,.09,.38,marble);
       }
-      box(group,0,base+.1,1.6,2.8,.16,2.4,marble);
+      box(group,0,base+.1,1.45,3.6,.16,1.05,marble);
+      for(const side of [-1,1]){
+        const railX=side*1.72;
+        box(group,railX,base+1.98,3.14,.08,3.95,.08,brass);
+        for(let step=0;step<5;step++)cylinder(group,railX,base+.62+step*.62,1.86+step*.62,.045,.045,1.28,brass,8);
+      }
     }else{
       box(group,0,base+.08,2.1,4.1,.16,4.8,darkOak);
       for(const x of [-2.2,2.2])box(group,x,base+.65,2.1,.12,1.3,4.7,brass);
+      box(group,0,base+.14,2.1,3.55,.12,1.05,marble);
     }
     plaque(group,floor===0?'Ground Floor · Grand Hall':'First Floor · Gallery',0,base+2.85,4.91,8);
   }
