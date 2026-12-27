@@ -12,8 +12,12 @@ type View={code:string;host:string;phase:'lobby'|'active'|'ended';updatedAt:numb
 const app=document.querySelector<HTMLDivElement>('#app')!;
 let view:View|null=null,scene:ReturnType<typeof makeScene>|null=null;
 let code=sessionStorage.getItem('zorvyx-code')??'',token=sessionStorage.getItem('zorvyx-token')??'',playerName=sessionStorage.getItem('zorvyx-name')??'';
-const selectedFace:Face='smile';
-const selectedSuitColor:SuitColor='sunny';
+// Keep the chosen face/badge across rooms. The lobby only shows the badge and
+// name, but the same face is sent to the server and used by every player model.
+const savedFace=sessionStorage.getItem('zorvyx-face') as Face;
+const savedSuitColor=sessionStorage.getItem('zorvyx-suit') as SuitColor;
+const selectedFace:Face=FACES.includes(savedFace)?savedFace:'smile';
+const selectedSuitColor:SuitColor=SUIT_COLORS.includes(savedSuitColor)?savedSuitColor:'sunny';
 let selectedCardId='',selectedTakeId='',selectedTraderId='',helpOpen=false,mapOpen=false,cardsOpen=false,paused=false,inspectOpen:StationId|null=null;
 let lightMode: 'day' | 'night' = localStorage.getItem('zorvyx-light') === 'night' ? 'night' : 'day';
 let busy=false,lastMove=0,moveBusy=false,moveQueued=false,reconcileOnNext=false,lastPhase='';
@@ -96,9 +100,10 @@ async function enter(mode:'create'|'join'){
   const room=(document.querySelector<HTMLInputElement>('#room-code')?.value??'').trim().toUpperCase();
   if(name.length<2){toast('Please enter at least 2 letters for your name.');return;}
   try{
-    const data=await api(mode==='create'?'/api/rooms':'/api/rooms/join','POST',mode==='create'?{name}:{name,code:room});
+    const appearance={face:selectedFace,suitColor:selectedSuitColor};
+    const data=await api(mode==='create'?'/api/rooms':'/api/rooms/join','POST',mode==='create'?{name,...appearance}:{name,code:room,...appearance});
     code=data.code;token=data.token;playerName=name;
-    sessionStorage.setItem('zorvyx-code',code);sessionStorage.setItem('zorvyx-token',token);sessionStorage.setItem('zorvyx-name',name);
+    sessionStorage.setItem('zorvyx-code',code);sessionStorage.setItem('zorvyx-token',token);sessionStorage.setItem('zorvyx-name',name);sessionStorage.setItem('zorvyx-face',selectedFace);sessionStorage.setItem('zorvyx-suit',selectedSuitColor);
     acceptState(data.state);
   }catch(error){toast((error as Error).message);}
 }
