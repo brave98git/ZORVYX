@@ -1,5 +1,6 @@
 import client from './client-bundle.js';
 import preview from './preview-bundle.js';
+import { goodfishBold, goodfishRegular } from './font-bundle.js';
 import { act, advance, createRoom, FACES, makePlayer, OUTFITS, publicState, SUIT_COLORS, type Face, type GameState, type Outfit, type SuitColor } from '../../../packages/game/src/index';
 
 type Db = { prepare(sql: string): { bind(...args: unknown[]): { first<T>(): Promise<T | null>; run(): Promise<{ meta?: { changes?: number } }> } } };
@@ -63,6 +64,8 @@ export default {
     if (request.method === 'GET' && url.pathname === '/') return new Response(page, { headers: { 'content-type': 'text/html; charset=utf-8' } });
     if (request.method === 'GET' && url.pathname === '/app.js') return new Response(client, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' } });
     if (request.method === 'GET' && url.pathname === '/game-preview.jpg') return new Response(Uint8Array.from(atob(preview), c => c.charCodeAt(0)), { headers: { 'content-type': 'image/jpeg', 'cache-control': 'no-store' } });
+    if (request.method === 'GET' && url.pathname === '/fonts/goodfish-bd.otf') return new Response(Uint8Array.from(atob(goodfishBold), c => c.charCodeAt(0)), { headers: { 'content-type': 'font/otf', 'cache-control': 'public, max-age=31536000, immutable' } });
+    if (request.method === 'GET' && url.pathname === '/fonts/goodfish-rg.otf') return new Response(Uint8Array.from(atob(goodfishRegular), c => c.charCodeAt(0)), { headers: { 'content-type': 'font/otf', 'cache-control': 'public, max-age=31536000, immutable' } });
     if (request.method === 'GET' && url.pathname === '/api/health') return json({ ok: true, game: 'PROJECT ZORVYX', version: '0.3.0' });
     if (!url.pathname.startsWith('/api/')) return new Response('Not found', { status: 404 });
     if (!env.DB) return error('Database binding unavailable', 503);
