@@ -50,7 +50,7 @@ async function mutate(db: Db, code: string, token: string, fn: (state: GameState
     advance(state, now);
     fn(state, actor.id);
     state.updatedAt = now;
-    if (await save(db, state, revision)) return publicState(state, actor.id);
+    if (await save(db, state, revision)) return publicState(state, actor.id, revision + 1);
   }
   throw new Error('Room is busy; retry');
 }
@@ -75,7 +75,7 @@ export default {
           const state = createRoom(code, player, Date.now());
           try {
             await env.DB.prepare('INSERT INTO rooms (code,state,revision,created_at) VALUES (?,?,0,?)').bind(code, JSON.stringify(state), Date.now()).run();
-            return json({ code, token: player.token, state: publicState(state, player.id) }, 201);
+            return json({ code, token: player.token, state: publicState(state, player.id, 0) }, 201);
           } catch { /* retry collision */ }
         }
         return error('Could not create room', 503);
@@ -89,13 +89,16 @@ export default {
           if (state.players.length >= 12) throw new Error('Room is full');
           if (state.players.some(p => p.name.toLowerCase() === name.toLowerCase())) throw new Error('Name is already used in this room');
           state.players.push(player);
-          if (await save(env.DB, state, revision)) return json({ code, token, state: publicState(state, player.id) });
+          if (await save(env.DB, state, revision)) return json({ code, token, state: publicState(state, player.id, revision + 1) });
         }
         return error('Room is busy; retry', 409);
       }
       if (request.method === 'GET' && url.pathname === '/api/room') {
         const code = codeOf(url.searchParams.get('code')); const token = tokenOf(request);
-        return json(await mutate(env.DB, code, token, () => {}));
+        const {state,revision}=await load(env.DB,code);
+        const actor=state.players.find(player=>player.token===token&&!player.bot);
+        if(!actor)throw new Error('Session expired or not in room');
+        return json(publicState(state,actor.id,revision));
       }
       if (request.method === 'POST' && url.pathname === '/api/action') {
         const data = await body(request); const code = codeOf(data.code); const token = tokenOf(request);

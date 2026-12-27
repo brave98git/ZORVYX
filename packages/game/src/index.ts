@@ -56,10 +56,10 @@ export function canMove(from:{x:number;z:number},to:{x:number;z:number}):boolean
 export function hasPicture(cards:Card[],painting:StationId):boolean {
   return new Set(cards.filter(card=>card.painting===painting).map(card=>card.piece)).size===4;
 }
-export function publicState(state:GameState,viewer:string){
+export function publicState(state:GameState,viewer:string,revision=0){
   const me=state.players.find(p=>p.id===viewer);
   return {
-    code:state.code,host:state.host,phase:state.phase,updatedAt:state.updatedAt,
+    code:state.code,host:state.host,phase:state.phase,updatedAt:state.updatedAt,revision,
     players:state.players.map(p=>({id:p.id,name:p.name,x:p.x,z:p.z,floor:p.floor,bot:p.bot,face:p.face,suitColor:p.suitColor,outfit:p.outfit??'casual',cards:p.cards,...(p.id===viewer?{goal:p.goal}:{})})),
     roomCards:state.roomCards,trades:state.trades.filter(t=>t.from===viewer||t.to===viewer),winner:state.winner,
     selfId:viewer,isHost:state.host===viewer,handLimit:8,goal:me?.goal
@@ -125,7 +125,7 @@ export function act(state:GameState,actorId:string,action:Action,now:number){
   if(action.kind==='move'){
     const x=Number(action.x),z=Number(action.z);
     if(!canMove(actor,{x,z}))throw new Error('That path is blocked');
-    const max=Math.max(.9,Math.min(3.2,(now-actor.lastMove)*.007));
+    const max=Math.max(.9,Math.min(20,(now-actor.lastMove)*.007));
     if(distance(actor,{x,z})>max)throw new Error('Movement is too fast');
     actor.x=x;actor.z=z;actor.lastMove=now;return;
   }

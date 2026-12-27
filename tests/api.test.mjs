@@ -42,6 +42,9 @@ test('two clients can join a card match and see only their own picture goal',asy
   const lin=await request(`/api/room?code=${code}`,'GET',undefined,second.data.token);
   assert.equal(lin.data.players.filter(p=>p.goal).length,1);
   assert.notEqual(lin.data.selfId,started.data.selfId);
+  assert.equal(lin.data.revision,started.data.revision);
+  const linAgain=await request(`/api/room?code=${code}`,'GET',undefined,second.data.token);
+  assert.equal(linAgain.data.revision,lin.data.revision);
 });
 
 test('home page serves the captured gameplay image',async()=>{

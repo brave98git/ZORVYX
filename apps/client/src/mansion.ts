@@ -9,8 +9,9 @@ export function buildMansion(world:THREE.Scene){
   const levels=[new THREE.Group(),new THREE.Group()];
   for(const level of levels)world.add(level);
   const mat=(color:number,roughness=.78,metalness=0)=>new THREE.MeshStandardMaterial({color,roughness,metalness});
-  const limestone=mat(0xd3c6aa),plaster=mat(0xe4dac5),oak=mat(0x654a35),darkOak=mat(0x372b24),brass=mat(0xb6975b,.34,.65);
-  const marble=mat(0xc9c2ad,.4),velvet=mat(0x765b5e,.92),leaf=mat(0x496e55),glass=new THREE.MeshStandardMaterial({color:0xabc7bd,roughness:.22,metalness:.16,transparent:true,opacity:.55});
+  const limestone=mat(0xc8b499),plaster=mat(0xe8dfcc),oak=mat(0x85563b),darkOak=mat(0x35241e),brass=mat(0xc99b51,.28,.72);
+  const marble=mat(0xc9c7ba,.34),velvet=mat(0x604c54,.92),leaf=mat(0x306b50),glass=new THREE.MeshStandardMaterial({color:0x6995a1,roughness:.16,metalness:.2,transparent:true,opacity:.42});
+  const lampGlass=mat(0xffe2af,.18);lampGlass.emissive.setHex(0xffb66d);lampGlass.emissiveIntensity=.65;
   const boxGeo=new THREE.BoxGeometry(1,1,1);
   const box=(parent:THREE.Group,x:number,y:number,z:number,w:number,h:number,d:number,material:THREE.Material)=>{
     const mesh=new THREE.Mesh(boxGeo,material);mesh.position.set(x,y,z);mesh.scale.set(w,h,d);parent.add(mesh);return mesh;
@@ -32,7 +33,7 @@ export function buildMansion(world:THREE.Scene){
   // Only the player's current floor is rendered, keeping the camera inside its rooms.
   for(let floor=0;floor<2;floor++){
     const group=levels[floor],base=floor*FLOOR_HEIGHT;
-    const wallpaper=mat(floor?0xd7d1c2:0xd7ccb9);
+    const wallpaper=mat(floor?0xd6d4ca:0xdfcbb4);
     box(group,0,base-.34,-5,51,.68,21,limestone);
     box(group,0,base-.006,-5,49.6,.025,20.2,marble);
     // Continuous oak strips make the indoor floor read as parquet, without coplanar surfaces.
@@ -100,21 +101,21 @@ export function buildMansion(world:THREE.Scene){
         box(group,wx,base+2.35,-14.62,.045,1.11,.06,oak);
         box(group,wx,base+2.35,-14.61,.63,.045,.06,oak);
         box(group,x+side*4.1,base+2,-5.6,.12,.9,.14,brass);
-        sphere(group,x+side*4.1,base+2.5,-5.6,.22,mat(0xffe0ac,.2));
+        sphere(group,x+side*4.1,base+2.5,-5.6,.22,lampGlass);
       }
       furnish(group,station.id,x,base,{box,cylinder,sphere,mat,oak,darkOak,brass,velvet,leaf,marble});
     }
     for(const x of [-22,-11,11,22]){
       cylinder(group,x,base+1.9,3.7,.28,.32,3.8,marble,16);
       box(group,x,base+3.82,3.7,.82,.25,.82,brass);
-      sphere(group,x,base+3.65,1.2,.2,mat(0xffd89b,.15));
+      sphere(group,x,base+3.65,1.2,.2,lampGlass);
     }
     for(const x of [-15,15]){
       cylinder(group,x,base+3.47,.25,.45,.12,.18,brass,16);
       cylinder(group,x,base+3.17,.25,.78,.78,.15,brass,20);
       for(let i=0;i<8;i++){
         const angle=i*Math.PI/4;
-        sphere(group,x+Math.cos(angle)*.64,base+3.12,.25+Math.sin(angle)*.64,.14,mat(0xffe7bb,.25));
+        sphere(group,x+Math.cos(angle)*.64,base+3.12,.25+Math.sin(angle)*.64,.14,lampGlass);
       }
     }
     box(group,0,base+4.02,-5,50.7,.18,20.7,plaster);

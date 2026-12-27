@@ -43,6 +43,12 @@ test('movement keeps players inside mansion rooms and hall',()=>{
   act(state,player.id,{kind:'move',x:startX+.8,z:player.z},now+100);
   assert.equal(player.x,startX+.8);
 });
+test('a delayed movement update can catch up without snapping back',()=>{
+  const state=fixture();startMatch(state,state.players[0],now);
+  const player=state.players[0];
+  act(state,player.id,{kind:'move',x:8,z:player.z},now+1800);
+  assert.equal(player.x,8);
+});
 test('a player can walk straight through a room entrance',()=>{
   assert.equal(canMove({x:-1.4,z:-2.9},{x:-1.4,z:-3.5}),true);
   assert.equal(canMove({x:-3.6,z:-2.9},{x:-3.6,z:-3.5}),false);

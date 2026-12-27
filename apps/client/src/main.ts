@@ -4,20 +4,23 @@ import { build as buildOutfit, OUTFITS as wardrobeOutfits } from './wardrobe.js'
 import { paintingCanvas, paintingUrl } from './paintings';
 import css from './style.css';
 import { buildMansion, FLOOR_HEIGHT } from './mansion';
+import { playSound, setSoundEnabled, soundEnabled } from './audio';
 
 const style=document.createElement('style');style.textContent=css;document.head.append(style);
 type ViewPlayer={id:string;name:string;x:number;z:number;floor:number;bot:boolean;face:Face;suitColor:SuitColor;outfit?:Outfit;cards:Card[];goal?:StationId};
-type View={code:string;host:string;phase:'lobby'|'active'|'ended';updatedAt:number;players:ViewPlayer[];roomCards:Record<StationId,Card[]>;trades:Trade[];winner:string|null;selfId:string;isHost:boolean;handLimit:number;goal?:StationId};
+type View={code:string;host:string;phase:'lobby'|'active'|'ended';updatedAt:number;revision:number;players:ViewPlayer[];roomCards:Record<StationId,Card[]>;trades:Trade[];winner:string|null;selfId:string;isHost:boolean;handLimit:number;goal?:StationId};
 const app=document.querySelector<HTMLDivElement>('#app')!;
 let view:View|null=null,scene:ReturnType<typeof makeScene>|null=null;
 let code=sessionStorage.getItem('zorvyx-code')??'',token=sessionStorage.getItem('zorvyx-token')??'',playerName=sessionStorage.getItem('zorvyx-name')??'';
 let selectedFace:Face=FACES.includes(sessionStorage.getItem('zorvyx-face') as Face)?sessionStorage.getItem('zorvyx-face') as Face:'smile';
 let selectedSuitColor:SuitColor=SUIT_COLORS.includes(sessionStorage.getItem('zorvyx-color') as SuitColor)?sessionStorage.getItem('zorvyx-color') as SuitColor:'sunny';
 let selectedOutfit:Outfit=OUTFITS.includes(sessionStorage.getItem('zorvyx-outfit') as Outfit)?sessionStorage.getItem('zorvyx-outfit') as Outfit:'casual';
-let selectedCardId='',selectedTakeId='',selectedTraderId='',helpOpen=false,mapOpen=false,cardsOpen=false,inspectOpen:StationId|null=null;
+let selectedCardId='',selectedTakeId='',selectedTraderId='',helpOpen=false,mapOpen=false,cardsOpen=false,paused=false,inspectOpen:StationId|null=null;
+let lightMode: 'day' | 'night' = localStorage.getItem('zorvyx-light') === 'night' ? 'night' : 'day';
 let busy=false,lastMove=0,moveBusy=false,moveQueued=false,reconcileOnNext=false,lastPhase='';
 let lastHudKey:string|null=null;
 let confirmedPosition:{x:number;z:number;floor:number}|null=null;
+let predictedPosition:{x:number;z:number;floor:number}|null=null;
 const keys=new Set<string>();
 const faceEmoji:Record<Face,string>={smile:'😄',wink:'😉',silly:'😜',cool:'😎',surprised:'😲'};
 const faceLabel:Record<Face,string>={smile:'Happy',wink:'Wink',silly:'Silly',cool:'Cool',surprised:'Wow'};
@@ -31,6 +34,8 @@ function self(){return view?.players.find(player=>player.id===view?.selfId);}
 function nearRoom(){const me=confirmedPosition??self();return STATIONS.find(station=>me&&station.floor===me.floor&&Math.hypot(me.x-station.x,me.z-station.z)<4);}
 function nearbyPlayers(){const me=self(),position=confirmedPosition??me;return view?.players.filter(player=>me&&position&&player.id!==me.id&&player.floor===position.floor&&Math.hypot(position.x-player.x,position.z-player.z)<3.5)??[];}
 function toast(message:string){document.querySelector('.toast')?.remove();const node=document.createElement('div');node.className='toast';node.textContent=message;document.body.append(node);setTimeout(()=>node.remove(),4000);}
+function setLightMode(mode:'day'|'night'){lightMode=mode;localStorage.setItem('zorvyx-light',mode);scene?.setLighting(mode);document.querySelectorAll('[data-light]').forEach(node=>{const selected=(node as HTMLElement).dataset.light===mode;node.classList.toggle('selected',selected);node.setAttribute('aria-pressed',String(selected));});}
+function togglePause(){if(view?.phase!=='active')return;paused=!paused;keys.clear();if(paused){sendMove();mapOpen=false;helpOpen=false;inspectOpen=null;}playSound('click');renderHud();}
 async function api(path:string,method='GET',payload?:unknown){
   const response=await fetch(path,{method,headers:{'content-type':'application/json',...(token?{authorization:`Bearer ${token}`}:{})},body:payload?JSON.stringify(payload):undefined});
   const data=await response.json();if(!response.ok)throw new Error(data.error??'Please try again');return data;
@@ -51,10 +56,10 @@ function hudKey(state:View){
   });
 }
 function acceptState(next:View){
-  if(view&&next.updatedAt<view.updatedAt)return;
-  const local=self(),incoming=next.players.find(player=>player.id===next.selfId);
+  if(view&&next.revision<view.revision)return;
+  const incoming=next.players.find(player=>player.id===next.selfId);
   confirmedPosition=next.phase==='active'&&incoming?{x:incoming.x,z:incoming.z,floor:incoming.floor}:null;
-  if(!reconcileOnNext&&view?.phase==='active'&&next.phase==='active'&&local&&incoming&&local.floor===incoming.floor&&Math.hypot(local.x-incoming.x,local.z-incoming.z)<5&&(moveBusy||[...keys].some(key=>['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(key)))){incoming.x=local.x;incoming.z=local.z;}
+  if(!confirmedPosition||!predictedPosition||predictedPosition.floor!==confirmedPosition.floor||reconcileOnNext)predictedPosition=confirmedPosition&&{...confirmedPosition};
   reconcileOnNext=false;view=next;
   if(scene&&next.phase==='active'&&lastHudKey===hudKey(next)){scene.update(next);updateMinimap();}
   else render();
@@ -62,12 +67,12 @@ function acceptState(next:View){
 async function action(kind:string,extra:Record<string,unknown>={}){
   if(!view||busy)return;busy=true;
   const actionCode=code,actionToken=token;
-  try{const next=await api('/api/action','POST',{code,action:{kind,...extra}});if(code===actionCode&&token===actionToken)acceptState(next);}
+  try{const next=await api('/api/action','POST',{code,action:{kind,...extra}});if(code===actionCode&&token===actionToken){acceptState(next);if(kind==='collect')playSound('card');else if(kind==='offer-trade'||kind==='accept-trade')playSound('trade');else if(kind==='use-stairs')playSound('stairs');else if(kind==='claim')playSound('win');}}
   catch(error){if(code===actionCode&&token===actionToken)toast((error as Error).message);}
   finally{busy=false;}
 }
 function sendMove(){
-  const me=self();if(!me||view?.phase!=='active')return;
+  const me=predictedPosition;if(!me||view?.phase!=='active')return;
   if(moveBusy){moveQueued=true;return;}
   if(confirmedPosition&&confirmedPosition.floor===me.floor&&Math.hypot(me.x-confirmedPosition.x,me.z-confirmedPosition.z)<.03)return;
   const moveCode=code,moveToken=token,moveFloor=me.floor,x=me.x,z=me.z;
@@ -75,7 +80,7 @@ function sendMove(){
   void api('/api/action','POST',{code,action:{kind:'move',x,z}}).then((next:View)=>{
     if(code===moveCode&&token===moveToken&&view?.phase==='active'&&self()?.floor===moveFloor)acceptState(next);
   }).catch(()=>{if(code===moveCode&&token===moveToken){reconcileOnNext=true;void poll();}}).finally(()=>{
-    moveBusy=false;if(moveQueued){moveQueued=false;sendMove();}
+    moveBusy=false;if(!reconcileOnNext&&(moveQueued||predictedPosition&&confirmedPosition&&predictedPosition.floor===confirmedPosition.floor&&Math.hypot(predictedPosition.x-confirmedPosition.x,predictedPosition.z-confirmedPosition.z)>.03)){moveQueued=false;sendMove();}
   });
 }
 function collectNearbyCard(){
@@ -89,6 +94,7 @@ function collectNearbyCard(){
   action('collect',{station:room.id,cardId:card.id});
 }
 async function enter(mode:'create'|'join'){
+  playSound('click');
   const name=(document.querySelector<HTMLInputElement>('#player-name')?.value??'').trim();
   const room=(document.querySelector<HTMLInputElement>('#room-code')?.value??'').trim().toUpperCase();
   if(name.length<2){toast('Please enter at least 2 letters for your name.');return;}
@@ -102,7 +108,7 @@ async function enter(mode:'create'|'join'){
     acceptState(data.state);
   }catch(error){toast((error as Error).message);}
 }
-function leave(){code='';token='';view=null;confirmedPosition=null;moveQueued=false;keys.clear();scene?.destroy();scene=null;sessionStorage.removeItem('zorvyx-code');sessionStorage.removeItem('zorvyx-token');render();}
+function leave(){code='';token='';view=null;confirmedPosition=null;predictedPosition=null;moveQueued=false;paused=false;keys.clear();scene?.destroy();scene=null;sessionStorage.removeItem('zorvyx-code');sessionStorage.removeItem('zorvyx-token');render();}
 function exitGame(){
   const leavingCode=code,leavingToken=token;
   leave();
@@ -120,9 +126,29 @@ function outfitPickerHtml(){
   return `<div class="picker-title">PICK YOUR OUTFIT <span id="outfit-choice">${outfitNames[selectedOutfit]}</span></div><div class="outfit-options">${OUTFITS.map(outfit=>`<button type="button" class="outfit-option ${selectedOutfit===outfit?'selected':''}" data-outfit="${outfit}" aria-label="${outfitNames[outfit]} outfit" aria-pressed="${selectedOutfit===outfit}"><span class="outfit-swatch" style="--shirt:${outfitShirts[outfit]}"></span><small>${outfitNames[outfit]}</small></button>`).join('')}</div>`;
 }
 function renderHome(){
-  app.innerHTML=`<div class="shell"><header class="site-header"><div class="brand"><span class="brand-mark">Z</span><span>PROJECT <b>ZORVYX</b></span></div><span class="header-status"><i></i> THE MANSION</span></header><main class="hero"><div class="hero-copy"><div class="eyebrow">FOUR PIECES. ONE PAINTING.</div><h1>COLLECT.<br><em>TRADE. FIND.</em></h1><p>Explore a two floor mansion. Collect picture cards from its rooms and swap with friends. Complete your four-piece picture, then find the room with the matching painting.</p><figure class="game-preview"><img src="/game-preview.jpg" alt="Mansion floor layout preview" width="1264" height="712"><figcaption><span>MANSION LAYOUT</span><b>TWO FLOORS TO EXPLORE</b></figcaption></figure><div class="feature-row"><span><strong>01</strong> COLLECT CARDS</span><span><strong>02</strong> TRADE PIECES</span><span><strong>03</strong> FIND THE PAINTING</span></div></div><div class="access-card"><div class="card-top"><span>START PLAYING</span><span>● LIVE</span></div><h2>Join the game</h2><p>Choose your name and look. Make a room, or join your friend with a code.</p><label>YOUR NAME<input id="player-name" maxlength="20" placeholder="Your name" value="${escape(playerName)}" autocomplete="nickname"></label><div class="appearance-picker"><div class="picker-title">PICK YOUR FACE <span id="face-choice">${faceLabel[selectedFace]}</span></div><div class="face-options">${FACES.map(face=>`<button type="button" class="face-option ${selectedFace===face?'selected':''}" data-face="${face}" aria-label="${faceLabel[face]} face" aria-pressed="${selectedFace===face}"><span>${faceEmoji[face]}</span><small>${faceLabel[face]}</small></button>`).join('')}</div><div class="picker-title">PICK YOUR BADGE COLOUR</div><div class="colour-options">${SUIT_COLORS.map(color=>`<button type="button" class="colour-option ${selectedSuitColor===color?'selected':''}" data-color="${color}" style="--suit-colour:#${suitHex[color].toString(16).padStart(6,'0')}" aria-label="${color} colour" aria-pressed="${selectedSuitColor===color}"></button>`).join('')}</div>${outfitPickerHtml()}</div><div class="entry-actions"><button id="create" class="primary">CREATE ROOM</button><div class="divider">OR JOIN A FRIEND</div><div class="join-row"><input id="room-code" maxlength="6" placeholder="ROOM CODE" aria-label="Room code"><button id="join" class="secondary">JOIN</button></div></div><small>5–12 players. You can add computer players for practice.</small></div></main><footer class="site-footer"><span>PROJECT ZORVYX</span><span>THE MANSION / 3D PICTURE HUNT</span></footer></div>`;
+  app.innerHTML=`<div class="shell home-shell">
+    <header class="site-header"><div class="brand"><span class="brand-mark">Z</span><span>PROJECT <b>ZORVYX</b></span></div><span class="header-status">THE MANSION / LIVE MULTIPLAYER</span></header>
+    <main class="hero home-hero">
+      <section class="hero-copy">
+        <div class="eyebrow">A FIRST PERSON PICTURE HUNT</div>
+        <h1>EVERY ROOM<br><em>HOLDS A CLUE.</em></h1>
+        <p>Explore a two floor mansion with friends. Pick up picture cards, trade the pieces you do not need, then find the room with your finished painting.</p>
+        <figure class="game-preview"><img src="/game-preview.jpg" alt="Preview of the mansion layout" width="1264" height="712"><figcaption><span>THE MANSION</span><b>10 ROOMS · 2 FLOORS</b></figcaption></figure>
+        <div class="home-instructions"><div><span>01</span><b>SEARCH</b><p>Follow the map to rooms with cards.</p></div><div><span>02</span><b>COLLECT & TRADE</b><p>Make four pieces of your picture.</p></div><div><span>03</span><b>FIND THE ROOM</b><p>Claim the painting that matches.</p></div></div>
+        <div class="home-controls">WASD to walk <i>·</i> Drag mouse to look <i>·</i> Esc for menu</div>
+      </section>
+      <section class="access-card"><div class="card-top"><span>YOUR ENTRY PASS</span><span>● GAME LIVE</span></div><h2>Start playing</h2><p>Choose your look, make a room, and share its code. You can add computer players to practise.</p>
+        <div class="home-preferences"><div><b>LIGHTING</b><div class="segmented"><button data-light="day" aria-pressed="${lightMode==='day'}" class="${lightMode==='day'?'selected':''}">DAY</button><button data-light="night" aria-pressed="${lightMode==='night'}" class="${lightMode==='night'?'selected':''}">NIGHT</button></div></div><div><b>SOUND</b><button id="home-sound" class="setting-toggle">${soundEnabled()?'ON':'OFF'}</button></div></div>
+        <label>YOUR NAME<input id="player-name" maxlength="20" placeholder="Enter your name" value="${escape(playerName)}" autocomplete="nickname"></label>
+        <div class="appearance-picker"><div class="picker-title">PICK YOUR FACE <span id="face-choice">${faceLabel[selectedFace]}</span></div><div class="face-options">${FACES.map(face=>`<button type="button" class="face-option ${selectedFace===face?'selected':''}" data-face="${face}" aria-label="${faceLabel[face]} face" aria-pressed="${selectedFace===face}"><span>${faceEmoji[face]}</span><small>${faceLabel[face]}</small></button>`).join('')}</div><div class="picker-title">PICK YOUR BADGE COLOUR</div><div class="colour-options">${SUIT_COLORS.map(color=>`<button type="button" class="colour-option ${selectedSuitColor===color?'selected':''}" data-color="${color}" style="--suit-colour:#${suitHex[color].toString(16).padStart(6,'0')}" aria-label="${color} colour" aria-pressed="${selectedSuitColor===color}"></button>`).join('')}</div>${outfitPickerHtml()}</div>
+        <div class="entry-actions"><button id="create" class="primary">CREATE A ROOM</button><div class="divider">OR JOIN A FRIEND</div><div class="join-row"><input id="room-code" maxlength="6" placeholder="6 LETTER CODE" aria-label="Room code"><button id="join" class="secondary">JOIN</button></div></div><small>5 to 12 players · First person view · Free to play</small>
+      </section>
+    </main><footer class="site-footer"><span>PROJECT ZORVYX</span><span>EXPLORE · COLLECT · TRADE</span></footer>
+  </div>`;
   document.querySelector('#create')?.addEventListener('click',()=>enter('create'));
   document.querySelector('#join')?.addEventListener('click',()=>enter('join'));
+  document.querySelectorAll<HTMLButtonElement>('.home-preferences [data-light]').forEach(button=>button.addEventListener('click',()=>{setLightMode(button.dataset.light as 'day'|'night');playSound('click');}));
+  document.querySelector('#home-sound')?.addEventListener('click',()=>{setSoundEnabled(!soundEnabled());const button=document.querySelector('#home-sound');if(button)button.textContent=soundEnabled()?'ON':'OFF';});
   document.querySelectorAll<HTMLButtonElement>('[data-face]').forEach(button=>button.addEventListener('click',()=>{selectedFace=button.dataset.face as Face;sessionStorage.setItem('zorvyx-face',selectedFace);document.querySelectorAll('[data-face]').forEach(item=>{const active=(item as HTMLElement).dataset.face===selectedFace;item.classList.toggle('selected',active);item.setAttribute('aria-pressed',String(active));});const label=document.querySelector('#face-choice');if(label)label.textContent=faceLabel[selectedFace];}));
   document.querySelectorAll<HTMLButtonElement>('[data-color]').forEach(button=>button.addEventListener('click',()=>{selectedSuitColor=button.dataset.color as SuitColor;sessionStorage.setItem('zorvyx-color',selectedSuitColor);document.querySelectorAll('[data-color]').forEach(item=>{const active=(item as HTMLElement).dataset.color===selectedSuitColor;item.classList.toggle('selected',active);item.setAttribute('aria-pressed',String(active));});}));
   document.querySelectorAll<HTMLButtonElement>('[data-outfit]').forEach(button=>button.addEventListener('click',()=>{selectedOutfit=button.dataset.outfit as Outfit;sessionStorage.setItem('zorvyx-outfit',selectedOutfit);document.querySelectorAll('[data-outfit]').forEach(item=>{const active=(item as HTMLElement).dataset.outfit===selectedOutfit;item.classList.toggle('selected',active);item.setAttribute('aria-pressed',String(active));});const label=document.querySelector('#outfit-choice');if(label)label.textContent=outfitNames[selectedOutfit];}));
@@ -162,7 +188,7 @@ function renderHud(){
   const progress=me.goal?new Set(me.cards.filter(card=>card.painting===me.goal).map(card=>card.piece)).size:0;
   const hud=document.querySelector<HTMLElement>('#hud')!;
   const previousRightScroll=hud.querySelector<HTMLElement>('.game-right')?.scrollTop??0;
-  hud.innerHTML=`<div class="game-top"><div class="brand"><span class="brand-mark">Z</span><span>MANSION</span></div><div class="top-center"><span class="status-dot"></span>${me.floor===0?'GROUND FLOOR':'FIRST FLOOR'} · FIND YOUR PAINTING</div><div class="top-actions"><button id="exit-game" class="room-chip exit-chip">EXIT GAME</button><button id="stairs" class="room-chip" ${stairsNear?'':'disabled'}> ${me.floor===0?'UPSTAIRS ↑':'DOWNSTAIRS ↓'} [X]</button><button id="help" class="room-chip">KEYS ?</button><button id="cards-toggle" class="room-chip">CARDS ${me.cards.length}</button><button id="fov" class="room-chip">FOV ${scene.fov()}°</button><button id="overview" class="room-chip">${mapOpen?'CLOSE MAP':'SEE FULL MAP'}</button><button id="capture" class="room-chip">SAVE PHOTO</button><button id="room" class="room-chip">ROOM ${escape(code)}</button></div></div><div class="game-left"><div class="hud-box"><div class="hud-heading">MANSION MAP</div>${miniMapHtml()}</div><div class="hud-box puzzle-box"><div class="hud-heading">YOUR PICTURE <span>${progress}/4</span></div>${me.goal?puzzleHtml(me.goal,me.cards):''}<p>Collect all four matching pieces. Then find this painting in a room.</p></div></div><div class="game-right ${cardsOpen?'open':''}"><div class="hud-box hand-box"><div class="hud-heading">YOUR CARDS <span>${me.cards.length}/${view.handLimit}</span></div><div class="card-grid">${me.cards.map(card=>cardButton(card,'hand')).join('')}</div><p>Select a card to drop or trade it.</p></div>${room?`<div class="hud-box room-box"><div class="hud-heading">${escape(room.name)}</div><div class="room-picture"><img src="${paintingUrl(room.id)}" alt="Painting at ${escape(room.name)}"><div><strong>Room painting</strong><span>Compare with your picture</span></div></div><div class="room-actions"><button id="inspect" class="secondary">VIEW PAINTING</button><button id="claim" class="primary" ${progress<4?'disabled':''}>CLAIM MATCH</button></div><div class="hud-heading">CARDS HERE <span>${pile.length}</span></div><div class="card-grid pile-grid">${pile.slice(0,8).map(card=>cardButton(card,'pile')).join('')}</div>${pile.length>8?'<small>More cards here. Collect to see the next ones.</small>':''}${selectedCardId?'<button id="drop" class="text-button">DROP SELECTED CARD HERE</button>':''}</div>`:''}${trader?`<div class="hud-box trade-box"><div class="hud-heading">TRADE WITH ${escape(trader.name)}</div><div class="trader-list">${near.map(player=>`<button data-trader="${player.id}" class="${player.id===trader.id?'selected':''}">${escape(player.name)}</button>`).join('')}</div><div class="card-grid trade-grid">${trader.cards.map(card=>cardButton(card,'trade')).join('')}</div><button id="trade" class="primary" ${!selectedCardId||!selectedTakeId?'disabled':''}>OFFER SWAP</button><p>Select your card and one of their cards. Computer players swap straight away.</p></div>`:''}</div><div class="game-bottom"><div class="controls-hint"><b>WASD</b> WALK <span>•</span> <b>DRAG</b> LOOK <span>•</span> <b>E</b> PICK CARD <span>•</span> <b>F</b> CLAIM <span>•</span> <b>V</b> MAP <span>•</span> <b>X</b> STAIRS <span>•</span> <b>?</b> ALL KEYS</div></div><div class="touch-controls"><button data-key="w">▲</button><div><button data-key="a">◀</button><button data-key="s">▼</button><button data-key="d">▶</button></div></div>${view.trades.map(trade=>{const from=view!.players.find(player=>player.id===trade.from),to=view!.players.find(player=>player.id===trade.to);return `<div class="trade-request"><b>${trade.to===me.id?`${escape(from?.name)} wants to swap cards`:`Waiting for ${escape(to?.name)} to reply`}</b><div>${trade.to===me.id?'<button class="primary" data-accept="'+trade.id+'">ACCEPT</button>':''}<button class="secondary" data-decline="${trade.id}">${trade.to===me.id?'DECLINE':'CANCEL'}</button></div></div>`;}).join('')}${helpOpen?`<div class="game-modal"><div class="modal-card"><button class="modal-close" id="close-modal">×</button><h2>GAME KEYS</h2><div class="key-guide"><span><kbd>W A S D</kbd> Walk</span><span><kbd>Drag mouse</kbd> Look around</span><span><kbd>V</kbd> Full map</span><span><kbd>X</kbd> Use stairs in the hall</span><span><kbd>E</kbd> Pick a card nearby</span><span><kbd>1–8</kbd> Select your card</span><span><kbd>F</kbd> Claim a painting</span><span><kbd>?</kbd> Show keys</span><span><kbd>Esc</kbd> Close</span></div><p>Map numbers show cards on your floor. Use the stairs to search the other floor. Walk to a CARDS HERE sign and press E to pick up. Trade with nearby players, then find the matching painting.</p></div></div>`:''}${inspectOpen?`<div class="game-modal"><div class="modal-card painting-modal"><button class="modal-close" id="close-modal">×</button><h2>${escape(STATIONS.find(station=>station.id===inspectOpen)?.name)}</h2><img src="${paintingUrl(inspectOpen)}" alt="Full painting in the room"><p>Compare this painting with the four pieces on your board.</p></div></div>`:''}`;
+  hud.innerHTML=`<div class="game-top"><div class="brand"><span class="brand-mark">Z</span><span>MANSION</span></div><div class="top-center"><span class="status-dot"></span>${me.floor===0?'GROUND FLOOR':'FIRST FLOOR'} · FIND YOUR PAINTING</div><div class="top-actions"><button id="pause-game" class="room-chip exit-chip">MENU [ESC]</button><button id="stairs" class="room-chip" ${stairsNear?'':'disabled'}> ${me.floor===0?'UPSTAIRS ↑':'DOWNSTAIRS ↓'} [X]</button><button id="help" class="room-chip">KEYS ?</button><button id="cards-toggle" class="room-chip">CARDS ${me.cards.length}</button><button id="fov" class="room-chip">FOV ${scene.fov()}°</button><button id="overview" class="room-chip">${mapOpen?'CLOSE MAP':'SEE FULL MAP'}</button><button id="capture" class="room-chip">SAVE PHOTO</button><button id="room" class="room-chip">ROOM ${escape(code)}</button></div></div><div class="game-left"><div class="hud-box"><div class="hud-heading">MANSION MAP</div>${miniMapHtml()}</div><div class="hud-box puzzle-box"><div class="hud-heading">YOUR PICTURE <span>${progress}/4</span></div>${me.goal?puzzleHtml(me.goal,me.cards):''}<p>Collect all four matching pieces. Then find this painting in a room.</p></div></div><div class="game-right ${cardsOpen?'open':''}"><div class="hud-box hand-box"><div class="hud-heading">YOUR CARDS <span>${me.cards.length}/${view.handLimit}</span></div><div class="card-grid">${me.cards.map(card=>cardButton(card,'hand')).join('')}</div><p>Select a card to drop or trade it.</p></div>${room?`<div class="hud-box room-box"><div class="hud-heading">${escape(room.name)}</div><div class="room-picture"><img src="${paintingUrl(room.id)}" alt="Painting at ${escape(room.name)}"><div><strong>Room painting</strong><span>Compare with your picture</span></div></div><div class="room-actions"><button id="inspect" class="secondary">VIEW PAINTING</button><button id="claim" class="primary" ${progress<4?'disabled':''}>CLAIM MATCH</button></div><div class="hud-heading">CARDS HERE <span>${pile.length}</span></div><div class="card-grid pile-grid">${pile.slice(0,8).map(card=>cardButton(card,'pile')).join('')}</div>${pile.length>8?'<small>More cards here. Collect to see the next ones.</small>':''}${selectedCardId?'<button id="drop" class="text-button">DROP SELECTED CARD HERE</button>':''}</div>`:''}${trader?`<div class="hud-box trade-box"><div class="hud-heading">TRADE WITH ${escape(trader.name)}</div><div class="trader-list">${near.map(player=>`<button data-trader="${player.id}" class="${player.id===trader.id?'selected':''}">${escape(player.name)}</button>`).join('')}</div><div class="card-grid trade-grid">${trader.cards.map(card=>cardButton(card,'trade')).join('')}</div><button id="trade" class="primary" ${!selectedCardId||!selectedTakeId?'disabled':''}>OFFER SWAP</button><p>Select your card and one of their cards. Computer players swap straight away.</p></div>`:''}</div><div class="game-bottom"><div class="controls-hint"><b>WASD</b> WALK <span>•</span> <b>DRAG</b> LOOK <span>•</span> <b>E</b> PICK CARD <span>•</span> <b>F</b> CLAIM <span>•</span> <b>V</b> MAP <span>•</span> <b>X</b> STAIRS <span>•</span> <b>?</b> ALL KEYS</div></div><div class="touch-controls"><button data-key="w">▲</button><div><button data-key="a">◀</button><button data-key="s">▼</button><button data-key="d">▶</button></div></div>${view.trades.map(trade=>{const from=view!.players.find(player=>player.id===trade.from),to=view!.players.find(player=>player.id===trade.to);return `<div class="trade-request"><b>${trade.to===me.id?`${escape(from?.name)} wants to swap cards`:`Waiting for ${escape(to?.name)} to reply`}</b><div>${trade.to===me.id?'<button class="primary" data-accept="'+trade.id+'">ACCEPT</button>':''}<button class="secondary" data-decline="${trade.id}">${trade.to===me.id?'DECLINE':'CANCEL'}</button></div></div>`;}).join('')}${helpOpen?`<div class="game-modal"><div class="modal-card"><button class="modal-close" id="close-modal">×</button><h2>GAME KEYS</h2><div class="key-guide"><span><kbd>W A S D</kbd> Walk</span><span><kbd>Drag mouse</kbd> Look around</span><span><kbd>V</kbd> Full map</span><span><kbd>X</kbd> Use stairs in the hall</span><span><kbd>E</kbd> Pick a card nearby</span><span><kbd>1–8</kbd> Select your card</span><span><kbd>F</kbd> Claim a painting</span><span><kbd>?</kbd> Show keys</span><span><kbd>Esc</kbd> Close</span></div><p>Map numbers show cards on your floor. Use the stairs to search the other floor. Walk to a CARDS HERE sign and press E to pick up. Trade with nearby players, then find the matching painting.</p></div></div>`:''}${inspectOpen?`<div class="game-modal"><div class="modal-card painting-modal"><button class="modal-close" id="close-modal">×</button><h2>${escape(STATIONS.find(station=>station.id===inspectOpen)?.name)}</h2><img src="${paintingUrl(inspectOpen)}" alt="Full painting in the room"><p>Compare this painting with the four pieces on your board.</p></div></div>`:''}`;
   const rightPanel=hud.querySelector<HTMLElement>('.game-right')!;
   rightPanel.scrollTop=previousRightScroll;
   const mapLegend=document.createElement('p');
@@ -188,6 +214,19 @@ function renderHud(){
     modal.innerHTML=`<div class="modal-card floor-modal"><button class="modal-close" id="close-map" aria-label="Close map">×</button><h2>MANSION MAP</h2><p>You are on the ${me.floor===0?'ground':'first'} floor. The numbers show cards in each room.</p><div class="floor-modal-grid">${[0,1].map(floor=>`<section>${miniMapHtml(floor,true)}<div class="floor-room-list">${STATIONS.filter(station=>station.floor===floor).map(station=>`<span><i style="background:#${station.color.toString(16).padStart(6,'0')}"></i>${escape(station.name)} <b>${view!.roomCards[station.id].length}</b></span>`).join('')}</div></section>`).join('')}</div><p>Go to the stairs in the centre and press X to change floors.</p></div>`;
     hud.append(modal);modal.querySelector('#close-map')?.addEventListener('click',()=>{mapOpen=false;renderHud();});
   }
+  if(paused){
+    const modal=document.createElement('div');modal.className='game-modal pause-overlay';
+    modal.innerHTML=`<div class="modal-card pause-card" role="dialog" aria-modal="true" aria-label="Game paused"><div class="pause-overline">PROJECT ZORVYX / ${me.floor===0?'GROUND FLOOR':'FIRST FLOOR'}</div><h2>GAME PAUSED</h2><p>Your room code is <b>${escape(code)}</b>. Take a break, change the view, or leave the room.</p><button id="resume-game" class="primary pause-resume">RESUME GAME</button><div class="pause-settings"><div><strong>LIGHTING</strong><span>Choose how the mansion looks.</span><div class="segmented"><button data-light="day" aria-pressed="${lightMode==='day'}" class="${lightMode==='day'?'selected':''}">DAY</button><button data-light="night" aria-pressed="${lightMode==='night'}" class="${lightMode==='night'?'selected':''}">NIGHT</button></div></div><div><strong>SOUND</strong><span>Steps and game actions.</span><button id="toggle-sound" class="setting-toggle">${soundEnabled()?'SOUND ON':'SOUND OFF'}</button></div></div><div class="pause-links"><button id="pause-map">FULL MAP</button><button id="pause-keys">GAME KEYS</button><button id="pause-photo">SAVE PHOTO</button><button id="pause-code">COPY ROOM CODE</button></div><button id="pause-leave" class="pause-leave">LEAVE GAME</button><small>Press Esc to resume</small></div>`;
+    hud.append(modal);
+    modal.querySelector('#resume-game')?.addEventListener('click',togglePause);
+    modal.querySelectorAll<HTMLButtonElement>('[data-light]').forEach(button=>button.addEventListener('click',()=>{setLightMode(button.dataset.light as 'day'|'night');renderHud();}));
+    modal.querySelector('#toggle-sound')?.addEventListener('click',()=>{setSoundEnabled(!soundEnabled());renderHud();});
+    modal.querySelector('#pause-map')?.addEventListener('click',()=>{paused=false;mapOpen=true;renderHud();});
+    modal.querySelector('#pause-keys')?.addEventListener('click',()=>{paused=false;helpOpen=true;renderHud();});
+    modal.querySelector('#pause-photo')?.addEventListener('click',savePhoto);
+    modal.querySelector('#pause-code')?.addEventListener('click',copyCode);
+    modal.querySelector('#pause-leave')?.addEventListener('click',exitGame);
+  }
   guide.querySelector('#quick-collect')?.addEventListener('click',collectNearbyCard);
   guide.querySelector('#quick-stairs')?.addEventListener('click',()=>action('use-stairs'));
   rightPanel.addEventListener('wheel',event=>{
@@ -205,7 +244,7 @@ function renderHud(){
     jump.addEventListener('click',()=>rightPanel.scrollTo({top:lowerPanel.getBoundingClientRect().top-rightPanel.getBoundingClientRect().top+rightPanel.scrollTop-12,behavior:'smooth'}));
   }
   hud.querySelector('#help')?.addEventListener('click',()=>{helpOpen=!helpOpen;renderHud();});
-  hud.querySelector('#exit-game')?.addEventListener('click',exitGame);
+  hud.querySelector('#pause-game')?.addEventListener('click',togglePause);
   hud.querySelector('#stairs')?.addEventListener('click',()=>action('use-stairs'));
   hud.querySelector('#cards-toggle')?.addEventListener('click',()=>{cardsOpen=!cardsOpen;renderHud();});
   hud.querySelector('#fov')?.addEventListener('click',()=>{scene?.cycleFov();renderHud();});
@@ -231,7 +270,7 @@ function renderGame(){
 }
 function render(){
   const phase=view?.phase??'home';
-  if(phase!==lastPhase){lastHudKey=null;if(scene){scene.destroy();scene=null;helpOpen=false;mapOpen=false;inspectOpen=null;}}
+  if(phase!==lastPhase){lastHudKey=null;if(scene){scene.destroy();scene=null;helpOpen=false;mapOpen=false;paused=false;inspectOpen=null;}}
   lastPhase=phase;
   if(phase==='home')renderHome();else if(phase==='lobby')renderLobby();else if(phase==='ended')renderEnded();else renderGame();
 }
@@ -242,17 +281,34 @@ async function savePhoto(){
 }
 
 function makeScene(container:HTMLElement){
-  const world=new THREE.Scene();world.background=new THREE.Color(0x313f3b);world.fog=new THREE.FogExp2(0x313f3b,.004);
+  const world=new THREE.Scene();world.background=new THREE.Color(0x81949a);world.fog=new THREE.FogExp2(0x81949a,.003);
   const camera=new THREE.PerspectiveCamera(75,1,.1,200);
   const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
-  renderer.setPixelRatio(Math.min(devicePixelRatio,1.25));renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.04;
+  renderer.setPixelRatio(Math.min(devicePixelRatio,1.25));renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.2;
   renderer.domElement.style.touchAction='none';renderer.domElement.style.cursor='grab';container.append(renderer.domElement);
-  let yaw=0,pitch=0,dragging=false,pointerX=0,pointerY=0,disposed=false;
+  let yaw=0,pitch=0,dragging=false,pointerX=0,pointerY=0,disposed=false,stepDistance=0;
   const down=(event:PointerEvent)=>{if(event.button!==0&&event.pointerType==='mouse')return;dragging=true;pointerX=event.clientX;pointerY=event.clientY;renderer.domElement.setPointerCapture(event.pointerId);renderer.domElement.style.cursor='grabbing';};
   const move=(event:PointerEvent)=>{if(!dragging)return;yaw-=(event.clientX-pointerX)*.0045;pitch=THREE.MathUtils.clamp(pitch-(event.clientY-pointerY)*.003,-1.1,1.1);pointerX=event.clientX;pointerY=event.clientY;};
   const up=(event:PointerEvent)=>{dragging=false;if(renderer.domElement.hasPointerCapture(event.pointerId))renderer.domElement.releasePointerCapture(event.pointerId);renderer.domElement.style.cursor='grab';};
   renderer.domElement.addEventListener('pointerdown',down);renderer.domElement.addEventListener('pointermove',move);renderer.domElement.addEventListener('pointerup',up);renderer.domElement.addEventListener('pointercancel',up);
-  world.add(new THREE.HemisphereLight(0xffebce,0x595144,1.9));const sunlight=new THREE.DirectionalLight(0xffdfb7,2.15);sunlight.position.set(-18,29,14);world.add(sunlight);
+  const skylight=new THREE.HemisphereLight(0xfff2db,0x42403d,1.35);world.add(skylight);
+  const sunlight=new THREE.DirectionalLight(0xffe2b8,2.05);sunlight.position.set(-18,29,14);world.add(sunlight);
+  const lamps:THREE.PointLight[]=[];
+  for(let floor=0;floor<2;floor++)for(const x of [-20,-10,0,10,20]){
+    const lamp=new THREE.PointLight(0xffb96e,18,14,2);lamp.position.set(x,floor*FLOOR_HEIGHT+3,-10);world.add(lamp);lamps.push(lamp);
+  }
+  for(let floor=0;floor<2;floor++)for(const x of [-13,13]){
+    const lamp=new THREE.PointLight(0xffd39c,26,19,2);lamp.position.set(x,floor*FLOOR_HEIGHT+3.2,.2);world.add(lamp);lamps.push(lamp);
+  }
+  const applyLighting=(mode:'day'|'night',floor:number)=>{
+    const night=mode==='night';
+    world.background=new THREE.Color(night?0x101c28:0x81949a);
+    world.fog=new THREE.FogExp2(night?0x101c28:0x81949a,night?0.008:0.003);
+    skylight.intensity=night?0.58:1.35;sunlight.intensity=night?0.18:2.05;
+    renderer.toneMappingExposure=night?1.28:1.2;
+    lamps.forEach(lamp=>lamp.visible=night&&Math.floor(lamp.position.y/FLOOR_HEIGHT)===floor);
+  };
+  applyLighting(lightMode,0);
   const mansion=buildMansion(world);
   const meshes=new Map<string,THREE.Group>();
   const outfitBases=new Map<Outfit,THREE.Group>();
@@ -278,13 +334,13 @@ function makeScene(container:HTMLElement){
   const observer=new ResizeObserver(resize);observer.observe(container);resize();
   function frame(now:number){
     if(disposed)return;const dt=Math.min((now-previous)/1000,.05);previous=now;
-    const me=current?.players.find(player=>player.id===current?.selfId);
-    if(me&&current?.phase==='active'){
+    const me=predictedPosition;
+    if(me&&current?.phase==='active'&&!paused){
       let inputX=0,inputZ=0;
       if(keys.has('a')||keys.has('arrowleft'))inputX--;if(keys.has('d')||keys.has('arrowright'))inputX++;
       if(keys.has('w')||keys.has('arrowup'))inputZ--;if(keys.has('s')||keys.has('arrowdown'))inputZ++;
       if(inputX||inputZ){const length=Math.hypot(inputX,inputZ),dx=(inputX*Math.cos(yaw)+inputZ*Math.sin(yaw))/length,dz=(-inputX*Math.sin(yaw)+inputZ*Math.cos(yaw))/length;
-        const nx=me.x+dx*5*dt,nz=me.z+dz*5*dt;if(canMove(me,{x:nx,z:nz})){me.x=nx;me.z=nz;if(now-lastMove>240)sendMove();}
+        const nx=me.x+dx*5*dt,nz=me.z+dz*5*dt;if(canMove(me,{x:nx,z:nz})){stepDistance+=Math.hypot(nx-me.x,nz-me.z);if(stepDistance>.85){stepDistance=0;playSound('step');}me.x=nx;me.z=nz;if(now-lastMove>240)sendMove();}
       }
     }
     if(current){for(const player of current.players){if(player.id===current.selfId)continue;let mesh=meshes.get(player.id);if(!mesh){mesh=avatar(player);mesh.position.set(player.x,player.floor*FLOOR_HEIGHT,player.z);meshes.set(player.id,mesh);}
@@ -301,7 +357,8 @@ function makeScene(container:HTMLElement){
   }
   renderer.setAnimationLoop(frame);
   return {
-    update(next:View){current=next;mansion.updateSigns(next);const me=next.players.find(player=>player.id===next.selfId);mansion.setFloor(me?.floor??0);if(me&&me.floor!==currentFloor){currentFloor=me.floor;camera.position.set(me.x,me.floor*FLOOR_HEIGHT+1.68,me.z);}},
+    update(next:View){current=next;mansion.updateSigns(next);const me=next.players.find(player=>player.id===next.selfId);mansion.setFloor(me?.floor??0);if(me&&me.floor!==currentFloor){currentFloor=me.floor;camera.position.set(me.x,me.floor*FLOOR_HEIGHT+1.68,me.z);applyLighting(lightMode,me.floor);}},
+    setLighting(mode:'day'|'night'){applyLighting(mode,currentFloor<0?0:currentFloor);},
     fov(){return camera.fov;},cycleFov(){camera.fov=camera.fov===65?75:camera.fov===75?85:65;camera.updateProjectionMatrix();},
     capture(){renderer.render(world,camera);return new Promise<Blob|null>(resolve=>renderer.domElement.toBlob(resolve,'image/jpeg',.9));},
     destroy(){disposed=true;observer.disconnect();renderer.setAnimationLoop(null);renderer.domElement.removeEventListener('pointerdown',down);renderer.domElement.removeEventListener('pointermove',move);renderer.domElement.removeEventListener('pointerup',up);renderer.domElement.removeEventListener('pointercancel',up);const geometries=new Set<THREE.BufferGeometry>(),materials=new Set<THREE.Material>(),textures=new Set<THREE.Texture>();world.traverse(item=>{if(item instanceof THREE.Mesh){geometries.add(item.geometry);const list=Array.isArray(item.material)?item.material:[item.material];list.forEach(mat=>{materials.add(mat);if('map' in mat&&mat.map instanceof THREE.Texture)textures.add(mat.map);});}});geometries.forEach(item=>item.dispose());textures.forEach(item=>item.dispose());materials.forEach(item=>item.dispose());mansion.dispose();world.traverse(item=>{if(item instanceof THREE.Sprite){item.material.map?.dispose();item.material.dispose();}});renderer.dispose();container.remove();}
@@ -310,10 +367,12 @@ function makeScene(container:HTMLElement){
 
 document.addEventListener('keydown',event=>{
   const target=event.target as HTMLElement;if(target?.tagName==='INPUT')return;
-  const key=event.key.toLowerCase();keys.add(key);
+  const key=event.key.toLowerCase();
+  if(key==='escape'&&view?.phase==='active'&&!event.repeat){event.preventDefault();if(mapOpen||helpOpen||inspectOpen){mapOpen=false;helpOpen=false;inspectOpen=null;renderHud();}else togglePause();return;}
+  if(paused)return;
+  keys.add(key);
   if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(key))event.preventDefault();
   if(!view||view.phase!=='active'||event.repeat)return;
-  if(key==='escape'){helpOpen=false;mapOpen=false;inspectOpen=null;renderHud();}
   if(key==='?'||key==='/'){helpOpen=!helpOpen;renderHud();}
   if(key==='v'){mapOpen=!mapOpen;renderHud();}
   if(key==='f'&&nearRoom())action('claim',{station:nearRoom()!.id});
