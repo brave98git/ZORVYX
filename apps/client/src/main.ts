@@ -12,8 +12,8 @@ type View={code:string;host:string;phase:'lobby'|'active'|'ended';updatedAt:numb
 const app=document.querySelector<HTMLDivElement>('#app')!;
 let view:View|null=null,scene:ReturnType<typeof makeScene>|null=null;
 let code=sessionStorage.getItem('zorvyx-code')??'',token=sessionStorage.getItem('zorvyx-token')??'',playerName=sessionStorage.getItem('zorvyx-name')??'';
-let selectedFace:Face=FACES.includes(sessionStorage.getItem('zorvyx-face') as Face)?sessionStorage.getItem('zorvyx-face') as Face:'smile';
-let selectedSuitColor:SuitColor=SUIT_COLORS.includes(sessionStorage.getItem('zorvyx-color') as SuitColor)?sessionStorage.getItem('zorvyx-color') as SuitColor:'sunny';
+const selectedFace:Face='smile';
+const selectedSuitColor:SuitColor='sunny';
 let selectedOutfit:Outfit=OUTFITS.includes(sessionStorage.getItem('zorvyx-outfit') as Outfit)?sessionStorage.getItem('zorvyx-outfit') as Outfit:'casual';
 let selectedCardId='',selectedTakeId='',selectedTraderId='',helpOpen=false,mapOpen=false,cardsOpen=false,paused=false,inspectOpen:StationId|null=null;
 let lightMode: 'day' | 'night' = localStorage.getItem('zorvyx-light') === 'night' ? 'night' : 'day';
@@ -99,11 +99,10 @@ async function enter(mode:'create'|'join'){
   const room=(document.querySelector<HTMLInputElement>('#room-code')?.value??'').trim().toUpperCase();
   if(name.length<2){toast('Please enter at least 2 letters for your name.');return;}
   try{
-    const appearance={face:selectedFace,suitColor:selectedSuitColor,outfit:selectedOutfit};
+    const appearance={outfit:selectedOutfit};
     const data=await api(mode==='create'?'/api/rooms':'/api/rooms/join','POST',mode==='create'?{name,...appearance}:{name,code:room,...appearance});
     code=data.code;token=data.token;playerName=name;
     sessionStorage.setItem('zorvyx-code',code);sessionStorage.setItem('zorvyx-token',token);sessionStorage.setItem('zorvyx-name',name);
-    sessionStorage.setItem('zorvyx-face',selectedFace);sessionStorage.setItem('zorvyx-color',selectedSuitColor);
     sessionStorage.setItem('zorvyx-outfit',selectedOutfit);
     acceptState(data.state);
   }catch(error){toast((error as Error).message);}
@@ -140,7 +139,7 @@ function renderHome(){
       <section class="access-card"><div class="card-top"><span>YOUR ENTRY PASS</span><span>● GAME LIVE</span></div><h2>Start playing</h2><p>Choose your look, make a room, and share its code. You can add computer players to practise.</p>
         <div class="home-preferences"><div><b>LIGHTING</b><div class="segmented"><button data-light="day" aria-pressed="${lightMode==='day'}" class="${lightMode==='day'?'selected':''}">DAY</button><button data-light="night" aria-pressed="${lightMode==='night'}" class="${lightMode==='night'?'selected':''}">NIGHT</button></div></div><div><b>SOUND</b><button id="home-sound" class="setting-toggle">${soundEnabled()?'ON':'OFF'}</button></div></div>
         <label>YOUR NAME<input id="player-name" maxlength="20" placeholder="Enter your name" value="${escape(playerName)}" autocomplete="nickname"></label>
-        <div class="appearance-picker"><div class="picker-title">PICK YOUR FACE <span id="face-choice">${faceLabel[selectedFace]}</span></div><div class="face-options">${FACES.map(face=>`<button type="button" class="face-option ${selectedFace===face?'selected':''}" data-face="${face}" aria-label="${faceLabel[face]} face" aria-pressed="${selectedFace===face}"><span>${faceEmoji[face]}</span><small>${faceLabel[face]}</small></button>`).join('')}</div><div class="picker-title">PICK YOUR BADGE COLOUR</div><div class="colour-options">${SUIT_COLORS.map(color=>`<button type="button" class="colour-option ${selectedSuitColor===color?'selected':''}" data-color="${color}" style="--suit-colour:#${suitHex[color].toString(16).padStart(6,'0')}" aria-label="${color} colour" aria-pressed="${selectedSuitColor===color}"></button>`).join('')}</div>${outfitPickerHtml()}</div>
+        <div class="appearance-picker">${outfitPickerHtml()}</div>
         <div class="entry-actions"><button id="create" class="primary">CREATE A ROOM</button><div class="divider">OR JOIN A FRIEND</div><div class="join-row"><input id="room-code" maxlength="6" placeholder="6 LETTER CODE" aria-label="Room code"><button id="join" class="secondary">JOIN</button></div></div><small>5 to 12 players · First person view · Free to play</small>
       </section>
     </main><footer class="site-footer"><span>PROJECT ZORVYX</span><span>EXPLORE · COLLECT · TRADE</span></footer>
@@ -149,8 +148,6 @@ function renderHome(){
   document.querySelector('#join')?.addEventListener('click',()=>enter('join'));
   document.querySelectorAll<HTMLButtonElement>('.home-preferences [data-light]').forEach(button=>button.addEventListener('click',()=>{setLightMode(button.dataset.light as 'day'|'night');playSound('click');}));
   document.querySelector('#home-sound')?.addEventListener('click',()=>{setSoundEnabled(!soundEnabled());const button=document.querySelector('#home-sound');if(button)button.textContent=soundEnabled()?'ON':'OFF';});
-  document.querySelectorAll<HTMLButtonElement>('[data-face]').forEach(button=>button.addEventListener('click',()=>{selectedFace=button.dataset.face as Face;sessionStorage.setItem('zorvyx-face',selectedFace);document.querySelectorAll('[data-face]').forEach(item=>{const active=(item as HTMLElement).dataset.face===selectedFace;item.classList.toggle('selected',active);item.setAttribute('aria-pressed',String(active));});const label=document.querySelector('#face-choice');if(label)label.textContent=faceLabel[selectedFace];}));
-  document.querySelectorAll<HTMLButtonElement>('[data-color]').forEach(button=>button.addEventListener('click',()=>{selectedSuitColor=button.dataset.color as SuitColor;sessionStorage.setItem('zorvyx-color',selectedSuitColor);document.querySelectorAll('[data-color]').forEach(item=>{const active=(item as HTMLElement).dataset.color===selectedSuitColor;item.classList.toggle('selected',active);item.setAttribute('aria-pressed',String(active));});}));
   document.querySelectorAll<HTMLButtonElement>('[data-outfit]').forEach(button=>button.addEventListener('click',()=>{selectedOutfit=button.dataset.outfit as Outfit;sessionStorage.setItem('zorvyx-outfit',selectedOutfit);document.querySelectorAll('[data-outfit]').forEach(item=>{const active=(item as HTMLElement).dataset.outfit===selectedOutfit;item.classList.toggle('selected',active);item.setAttribute('aria-pressed',String(active));});const label=document.querySelector('#outfit-choice');if(label)label.textContent=outfitNames[selectedOutfit];}));
 }
 function renderLobby(){
