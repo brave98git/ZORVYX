@@ -14,7 +14,6 @@ let view:View|null=null,scene:ReturnType<typeof makeScene>|null=null;
 let code=sessionStorage.getItem('zorvyx-code')??'',token=sessionStorage.getItem('zorvyx-token')??'',playerName=sessionStorage.getItem('zorvyx-name')??'';
 const selectedFace:Face='smile';
 const selectedSuitColor:SuitColor='sunny';
-let selectedOutfit:Outfit=OUTFITS.includes(sessionStorage.getItem('zorvyx-outfit') as Outfit)?sessionStorage.getItem('zorvyx-outfit') as Outfit:'casual';
 let selectedCardId='',selectedTakeId='',selectedTraderId='',helpOpen=false,mapOpen=false,cardsOpen=false,paused=false,inspectOpen:StationId|null=null;
 let lightMode: 'day' | 'night' = localStorage.getItem('zorvyx-light') === 'night' ? 'night' : 'day';
 let busy=false,lastMove=0,moveBusy=false,moveQueued=false,reconcileOnNext=false,lastPhase='';
@@ -25,8 +24,6 @@ const keys=new Set<string>();
 const faceEmoji:Record<Face,string>={smile:'😄',wink:'😉',silly:'😜',cool:'😎',surprised:'😲'};
 const faceLabel:Record<Face,string>={smile:'Happy',wink:'Wink',silly:'Silly',cool:'Cool',surprised:'Wow'};
 const suitHex:Record<SuitColor,number>={sunny:0xffc44d,pink:0xff70aa,mint:0x53e2af,blue:0x66b9ff,purple:0xb397ff};
-const outfitNames:Record<Outfit,string>={casual:'Classic Casual',formal:'Office Formal','red-check':'Red Check',striped:'Striped Tee',street:'Black Street',mustard:'Mustard Sweat',gym:'Gym Fit',summer:'Summer Look'};
-const outfitShirts:Record<Outfit,string>={casual:'#f1efe9',formal:'#a9c4e2','red-check':'#a82a2e',striped:'#e9e4d8',street:'#17181b',mustard:'#cf9a1d',gym:'#12806f',summer:'#e98b7a'};
 const piecePosition=['0% 0%','100% 0%','0% 100%','100% 100%'];
 
 function escape(value:unknown){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));}
@@ -99,11 +96,9 @@ async function enter(mode:'create'|'join'){
   const room=(document.querySelector<HTMLInputElement>('#room-code')?.value??'').trim().toUpperCase();
   if(name.length<2){toast('Please enter at least 2 letters for your name.');return;}
   try{
-    const appearance={outfit:selectedOutfit};
-    const data=await api(mode==='create'?'/api/rooms':'/api/rooms/join','POST',mode==='create'?{name,...appearance}:{name,code:room,...appearance});
+    const data=await api(mode==='create'?'/api/rooms':'/api/rooms/join','POST',mode==='create'?{name}:{name,code:room});
     code=data.code;token=data.token;playerName=name;
     sessionStorage.setItem('zorvyx-code',code);sessionStorage.setItem('zorvyx-token',token);sessionStorage.setItem('zorvyx-name',name);
-    sessionStorage.setItem('zorvyx-outfit',selectedOutfit);
     acceptState(data.state);
   }catch(error){toast((error as Error).message);}
 }
@@ -121,9 +116,6 @@ function cardButton(card:Card,context:'hand'|'pile'|'trade'){
   const attribute=context==='hand'?'data-hand-card':context==='trade'?'data-take-card':'data-collect-card';
   return `<button class="picture-card ${selected?'selected':''}" ${attribute}="${card.id}" title="${escape(cardName(card))}, piece ${card.piece+1}"><span class="picture-card-art" style="${cardArt(card)}"></span><span class="picture-card-info"><b>${escape(cardName(card))}</b><small>Piece ${card.piece+1}/4</small></span></button>`;
 }
-function outfitPickerHtml(){
-  return `<div class="picker-title">PICK YOUR OUTFIT <span id="outfit-choice">${outfitNames[selectedOutfit]}</span></div><div class="outfit-options">${OUTFITS.map(outfit=>`<button type="button" class="outfit-option ${selectedOutfit===outfit?'selected':''}" data-outfit="${outfit}" aria-label="${outfitNames[outfit]} outfit" aria-pressed="${selectedOutfit===outfit}"><span class="outfit-swatch" style="--shirt:${outfitShirts[outfit]}"></span><small>${outfitNames[outfit]}</small></button>`).join('')}</div>`;
-}
 function renderHome(){
   app.innerHTML=`<div class="shell home-shell">
     <header class="site-header"><div class="brand"><span class="brand-mark">Z</span><span>PROJECT <b>ZORVYX</b></span></div><span class="header-status">THE MANSION / LIVE MULTIPLAYER</span></header>
@@ -136,10 +128,9 @@ function renderHome(){
         <div class="home-instructions"><div><span>01</span><b>SEARCH</b><p>Follow the map to rooms with cards.</p></div><div><span>02</span><b>COLLECT & TRADE</b><p>Make four pieces of your picture.</p></div><div><span>03</span><b>FIND THE ROOM</b><p>Claim the painting that matches.</p></div></div>
         <div class="home-controls">WASD to walk <i>·</i> Drag mouse to look <i>·</i> Esc for menu</div>
       </section>
-      <section class="access-card"><div class="card-top"><span>YOUR ENTRY PASS</span><span>● GAME LIVE</span></div><h2>Start playing</h2><p>Choose your look, make a room, and share its code. You can add computer players to practise.</p>
+      <section class="access-card"><div class="card-top"><span>YOUR ENTRY PASS</span><span>● GAME LIVE</span></div><h2>Start playing</h2><p>Enter your name, make a room, and share its code. You can add computer players to practise.</p>
         <div class="home-preferences"><div><b>LIGHTING</b><div class="segmented"><button data-light="day" aria-pressed="${lightMode==='day'}" class="${lightMode==='day'?'selected':''}">DAY</button><button data-light="night" aria-pressed="${lightMode==='night'}" class="${lightMode==='night'?'selected':''}">NIGHT</button></div></div><div><b>SOUND</b><button id="home-sound" class="setting-toggle">${soundEnabled()?'ON':'OFF'}</button></div></div>
         <label>YOUR NAME<input id="player-name" maxlength="20" placeholder="Enter your name" value="${escape(playerName)}" autocomplete="nickname"></label>
-        <div class="appearance-picker">${outfitPickerHtml()}</div>
         <div class="entry-actions"><button id="create" class="primary">CREATE A ROOM</button><div class="divider">OR JOIN A FRIEND</div><div class="join-row"><input id="room-code" maxlength="6" placeholder="6 LETTER CODE" aria-label="Room code"><button id="join" class="secondary">JOIN</button></div></div><small>5 to 12 players · First person view · Free to play</small>
       </section>
     </main><footer class="site-footer"><span>PROJECT ZORVYX</span><span>EXPLORE · COLLECT · TRADE</span></footer>
@@ -148,11 +139,10 @@ function renderHome(){
   document.querySelector('#join')?.addEventListener('click',()=>enter('join'));
   document.querySelectorAll<HTMLButtonElement>('.home-preferences [data-light]').forEach(button=>button.addEventListener('click',()=>{setLightMode(button.dataset.light as 'day'|'night');playSound('click');}));
   document.querySelector('#home-sound')?.addEventListener('click',()=>{setSoundEnabled(!soundEnabled());const button=document.querySelector('#home-sound');if(button)button.textContent=soundEnabled()?'ON':'OFF';});
-  document.querySelectorAll<HTMLButtonElement>('[data-outfit]').forEach(button=>button.addEventListener('click',()=>{selectedOutfit=button.dataset.outfit as Outfit;sessionStorage.setItem('zorvyx-outfit',selectedOutfit);document.querySelectorAll('[data-outfit]').forEach(item=>{const active=(item as HTMLElement).dataset.outfit===selectedOutfit;item.classList.toggle('selected',active);item.setAttribute('aria-pressed',String(active));});const label=document.querySelector('#outfit-choice');if(label)label.textContent=outfitNames[selectedOutfit];}));
 }
 function renderLobby(){
   const state=view!;
-  app.innerHTML=`<div class="shell lobby-shell"><header class="site-header"><div class="brand"><span class="brand-mark">Z</span><span>PROJECT <b>ZORVYX</b></span></div><button id="leave" class="text-button">LEAVE ROOM</button></header><main class="lobby"><div class="lobby-head"><div><div class="eyebrow">THE MANSION</div><h1>GET YOUR FRIENDS IN</h1><p>Share the code. Everyone gets four cards when the game starts.</p></div><button id="copy" class="code-chip"><span>ROOM CODE</span><b>${escape(code)}</b><small>TAP TO COPY</small></button></div><div class="lobby-grid"><section class="panel"><div class="panel-heading"><h2>PLAYERS IN THIS ROOM</h2><span>${state.players.length} / 12</span></div><div class="roster">${state.players.map(player=>`<div class="roster-row"><span class="avatar" style="--avatar-color:#${suitHex[player.suitColor].toString(16).padStart(6,'0')}">${faceEmoji[player.face]}</span><div class="roster-person"><b>${escape(player.name)}</b><span>${outfitNames[player.outfit??'casual']}</span></div><small>${player.bot?'COMPUTER':player.id===state.host?'HOST':'PLAYER'}</small><i></i></div>`).join('')}</div><div class="panel-bottom"><p>Start when 5 players are here.</p>${state.isHost?'<button id="add-bot" class="secondary">ADD COMPUTER PLAYER</button><button id="start" class="primary">START GAME</button>':'<span>Waiting for the host to start…</span>'}</div></section><section class="panel brief-panel"><div class="panel-heading"><h2>HOW TO WIN</h2><span>3 EASY STEPS</span></div><div class="brief-steps"><div><b>01</b><strong>Collect</strong><p>Follow the map numbers to card tables. Press E inside a room.</p></div><div><b>02</b><strong>Trade</strong><p>Swap cards with a nearby player.</p></div><div><b>03</b><strong>Match</strong><p>Make all four pieces and find its painting.</p></div></div><p>First player to complete their picture and claim the correct room wins.</p></section></div></main></div>`;
+  app.innerHTML=`<div class="shell lobby-shell"><header class="site-header"><div class="brand"><span class="brand-mark">Z</span><span>PROJECT <b>ZORVYX</b></span></div><button id="leave" class="text-button">LEAVE ROOM</button></header><main class="lobby"><div class="lobby-head"><div><div class="eyebrow">THE MANSION</div><h1>GET YOUR FRIENDS IN</h1><p>Share the code. Everyone gets four cards when the game starts.</p></div><button id="copy" class="code-chip"><span>ROOM CODE</span><b>${escape(code)}</b><small>TAP TO COPY</small></button></div><div class="lobby-grid"><section class="panel"><div class="panel-heading"><h2>PLAYERS IN THIS ROOM</h2><span>${state.players.length} / 12</span></div><div class="roster">${state.players.map(player=>`<div class="roster-row"><span class="avatar" style="--avatar-color:#${suitHex[player.suitColor].toString(16).padStart(6,'0')}">${faceEmoji[player.face]}</span><b class="roster-name">${escape(player.name)}</b><small>${player.bot?'COMPUTER':player.id===state.host?'HOST':'PLAYER'}</small><i></i></div>`).join('')}</div><div class="panel-bottom"><p>Start when 5 players are here.</p>${state.isHost?'<button id="add-bot" class="secondary">ADD COMPUTER PLAYER</button><button id="start" class="primary">START GAME</button>':'<span>Waiting for the host to start…</span>'}</div></section><section class="panel brief-panel"><div class="panel-heading"><h2>HOW TO WIN</h2><span>3 EASY STEPS</span></div><div class="brief-steps"><div><b>01</b><strong>Collect</strong><p>Follow the map numbers to card tables. Press E inside a room.</p></div><div><b>02</b><strong>Trade</strong><p>Swap cards with a nearby player.</p></div><div><b>03</b><strong>Match</strong><p>Make all four pieces and find its painting.</p></div></div><p>First player to complete their picture and claim the correct room wins.</p></section></div></main></div>`;
   document.querySelector('#leave')?.addEventListener('click',exitGame);document.querySelector('#copy')?.addEventListener('click',copyCode);
   document.querySelector('#add-bot')?.addEventListener('click',()=>action('add-bot'));document.querySelector('#start')?.addEventListener('click',()=>action('start'));
 }
@@ -373,5 +363,5 @@ document.addEventListener('keydown',event=>{
 });
 document.addEventListener('keyup',event=>{const key=event.key.toLowerCase();keys.delete(key);if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(key))sendMove();});
 async function poll(){if(code&&token){const pollingCode=code,pollingToken=token;try{const next=await api(`/api/room?code=${encodeURIComponent(code)}`) as View;if(code===pollingCode&&token===pollingToken)acceptState(next);}catch(error){if(code!==pollingCode||token!==pollingToken)return;const message=(error as Error).message;if(message.includes('old game')||message.includes('old map')||message.includes('Session')){leave();toast('Please make a new room for the mansion game.');}else if(!view)toast(message);}}}
-poll();setInterval(poll,1200);render();
+poll();setInterval(poll,600);render();
 
