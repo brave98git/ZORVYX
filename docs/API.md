@@ -19,8 +19,7 @@ All routes use JSON. Errors are `{ "error": "message" }` with a non 2xx status. 
 | `add-bot` | — | Host in lobby, up to 12 players |
 | `leave` | — | Remove the player from a lobby or match; active cards return to the nearest room |
 | `start` | — | Host in lobby, 5–12 players |
-| `move` | `x`, `z` numbers | Valid route, speed, and map bounds |
-| `use-stairs` | — | Within 3 units of the central staircase; switches between ground and first floor |
+| `move` | `x`, `z` numbers | Valid route, speed, map bounds, and automatic floor change when walking across a staircase landing |
 | `collect` | `station`, `cardId` | Player within 4 units of room, card in that room, hand under 8 |
 | `drop` | `station`, `cardId` | Player within 4 units of room, card in player's hand |
 | `offer-trade` | `target`, `giveCardId`, `takeCardId` | Player IDs/cards valid, distance at most 3.5 units; bot trades finish immediately |

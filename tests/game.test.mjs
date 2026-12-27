@@ -59,13 +59,15 @@ test('stairs connect two floors and room actions stay on the right floor',()=>{
   const player=state.players[0],upstairs=STATIONS.find(room=>room.floor===1),card=state.roomCards[upstairs.id][0];
   player.x=upstairs.x;player.z=upstairs.z;
   assert.throws(()=>act(state,player.id,{kind:'collect',station:upstairs.id,cardId:card.id},now),/closer/);
-  assert.throws(()=>act(state,player.id,{kind:'use-stairs'},now),/stairs/);
-  player.x=0;player.z=1.6;
-  act(state,player.id,{kind:'use-stairs'},now);
+  player.x=3.7;player.z=3.7;
+  act(state,player.id,{kind:'move',x:3.7,z:3.7},now+600);
   assert.equal(player.floor,1);
   player.x=upstairs.x;player.z=upstairs.z;
   act(state,player.id,{kind:'collect',station:upstairs.id,cardId:card.id},now);
   assert.ok(player.cards.some(item=>item.id===card.id));
+  player.x=3.7;player.z=.5;
+  act(state,player.id,{kind:'move',x:3.7,z:.5},now+1200);
+  assert.equal(player.floor,0);
 });
 test('players collect and drop picture cards at a nearby room',()=>{
   const state=fixture();startMatch(state,state.players[0],now);

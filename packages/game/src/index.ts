@@ -127,7 +127,13 @@ export function act(state:GameState,actorId:string,action:Action,now:number){
     if(!canMove(actor,{x,z}))throw new Error('That path is blocked');
     const max=Math.max(.9,Math.min(20,(now-actor.lastMove)*.007));
     if(distance(actor,{x,z})>max)throw new Error('Movement is too fast');
-    actor.x=x;actor.z=z;actor.lastMove=now;return;
+    actor.x=x;actor.z=z;
+    // The two side flights are real walkable stairs. Crossing a landing changes
+    // floors and places the player on the matching landing of the other level.
+    const onStairX=Math.abs(x)>2.5&&Math.abs(x)<4.9;
+    if(actor.floor===0&&onStairX&&z>3.55){actor.floor=1;actor.z=2.1;}
+    else if(actor.floor===1&&onStairX&&z<.55){actor.floor=0;actor.z=3.55;}
+    actor.lastMove=now;return;
   }
   const station=stationById(action.station);
   if(action.kind==='collect'||action.kind==='drop'){
