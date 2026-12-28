@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { STATIONS, canMove, FACES, OUTFITS, SUIT_COLORS, type Card, type Face, type Outfit, type StationId, type SuitColor, type Trade } from '../../../packages/game/src/index';
 import { build as buildOutfit, OUTFITS as wardrobeOutfits } from './wardrobe.js';
 import { paintingCanvas, paintingUrl } from './paintings';
@@ -268,11 +269,29 @@ async function savePhoto(){
   const url=URL.createObjectURL(image),link=document.createElement('a');link.href=url;link.download='zorvyx-mansion.jpg';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 
+function makeSurfaceTexture(kind:'noise'|'normal'|'rough'|'ao'){
+  const size=64,data=new Uint8Array(size*size*4);
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+    const i=(y*size+x)*4,n=Math.random()*255;
+    if(kind==='normal'){data[i]=128+(n-127)*.18;data[i+1]=128+(n-127)*.18;data[i+2]=255;}
+    else {const value=kind==='rough'?150+n*.35:kind==='ao'?185+n*.22:n;data[i]=data[i+1]=data[i+2]=value;}
+    data[i+3]=255;
+  }
+  const texture=new THREE.DataTexture(data,size,size,THREE.RGBAFormat);texture.wrapS=texture.wrapT=THREE.RepeatWrapping;texture.repeat.set(7,7);texture.needsUpdate=true;return texture;
+}
+function makeEnvironment(renderer:THREE.WebGLRenderer){
+  const canvas=document.createElement('canvas');canvas.width=512;canvas.height=256;const ctx=canvas.getContext('2d')!;
+  const gradient=ctx.createLinearGradient(0,0,0,256);gradient.addColorStop(0,'#172b42');gradient.addColorStop(.48,'#6d8990');gradient.addColorStop(1,'#d2a977');ctx.fillStyle=gradient;ctx.fillRect(0,0,512,256);
+  for(let i=0;i<90;i++){ctx.fillStyle=`rgba(255,238,190,${.15+Math.random()*.35})`;ctx.fillRect(Math.random()*512,Math.random()*150,1+Math.random()*2,1+Math.random()*2);}
+  const source=new THREE.CanvasTexture(canvas);source.mapping=THREE.EquirectangularReflectionMapping;source.colorSpace=THREE.SRGBColorSpace;
+  const pmrem=new THREE.PMREMGenerator(renderer);const env=pmrem.fromEquirectangular(source).texture;source.dispose();pmrem.dispose();return env;
+}
+
 function makeScene(container:HTMLElement){
   const world=new THREE.Scene();world.background=new THREE.Color(0x81949a);world.fog=new THREE.FogExp2(0x81949a,.003);
   const camera=new THREE.PerspectiveCamera(75,1,.1,200);
   const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
-  renderer.setPixelRatio(Math.min(devicePixelRatio,1.25));renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.2;
+  renderer.setPixelRatio(Math.min(devicePixelRatio,1.25));renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.2;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
   renderer.domElement.style.touchAction='none';renderer.domElement.style.cursor='grab';container.append(renderer.domElement);
   let yaw=0,pitch=0,dragging=false,pointerX=0,pointerY=0,disposed=false,stepDistance=0;
   const down=(event:PointerEvent)=>{if(event.button!==0&&event.pointerType==='mouse')return;dragging=true;pointerX=event.clientX;pointerY=event.clientY;renderer.domElement.setPointerCapture(event.pointerId);renderer.domElement.style.cursor='grabbing';};
@@ -280,7 +299,7 @@ function makeScene(container:HTMLElement){
   const up=(event:PointerEvent)=>{dragging=false;if(renderer.domElement.hasPointerCapture(event.pointerId))renderer.domElement.releasePointerCapture(event.pointerId);renderer.domElement.style.cursor='grab';};
   renderer.domElement.addEventListener('pointerdown',down);renderer.domElement.addEventListener('pointermove',move);renderer.domElement.addEventListener('pointerup',up);renderer.domElement.addEventListener('pointercancel',up);
   const skylight=new THREE.HemisphereLight(0xfff2db,0x42403d,1.35);world.add(skylight);
-  const sunlight=new THREE.DirectionalLight(0xffe2b8,2.05);sunlight.position.set(-18,29,14);world.add(sunlight);
+  const sunlight=new THREE.DirectionalLight(0xffe2b8,2.05);sunlight.position.set(-18,29,14);sunlight.castShadow=true;sunlight.shadow.mapSize.set(2048,2048);sunlight.shadow.camera.left=-28;sunlight.shadow.camera.right=28;sunlight.shadow.camera.top=28;sunlight.shadow.camera.bottom=-28;sunlight.shadow.bias=-.0002;world.add(sunlight);
   const lamps:THREE.PointLight[]=[];
   for(let floor=0;floor<2;floor++)for(const x of [-20,-10,0,10,20]){
     const lamp=new THREE.PointLight(0xffb96e,18,14,2);lamp.position.set(x,floor*FLOOR_HEIGHT+3,-10);world.add(lamp);lamps.push(lamp);
@@ -298,6 +317,12 @@ function makeScene(container:HTMLElement){
   };
   applyLighting(lightMode,0);
   const mansion=buildMansion(world);
+  world.environment=makeEnvironment(renderer);
+  const noiseMap=makeSurfaceTexture('noise'),normalMap=makeSurfaceTexture('normal'),roughnessMap=makeSurfaceTexture('rough'),aoMap=makeSurfaceTexture('ao');
+  world.traverse(object=>{if(object instanceof THREE.Mesh){object.castShadow=true;object.receiveShadow=true;const materials=Array.isArray(object.material)?object.material:[object.material];materials.forEach(material=>{if(material instanceof THREE.MeshStandardMaterial){material.normalMap=normalMap;material.normalScale.set(.12,.12);material.roughnessMap=roughnessMap;material.aoMap=aoMap;material.aoMapIntensity=.32;material.bumpMap=noiseMap;material.bumpScale=.018;material.envMapIntensity=1.15;material.needsUpdate=true;}});}});
+  const reflection=new Reflector(new THREE.PlaneGeometry(46,18),{textureWidth:1024,textureHeight:1024,color:0x536b72,clipBias:.003});reflection.rotation.x=-Math.PI/2;reflection.position.set(0,.075,-5);const reflectionMaterial=reflection.material as THREE.MeshBasicMaterial;reflectionMaterial.transparent=true;reflectionMaterial.opacity=.12;world.add(reflection);
+  const dustPositions=new Float32Array(520*3);for(let i=0;i<520;i++){dustPositions[i*3]=(Math.random()-.5)*46;dustPositions[i*3+1]=Math.random()*3.8;dustPositions[i*3+2]=-14+Math.random()*18;}
+  const dustGeometry=new THREE.BufferGeometry();dustGeometry.setAttribute('position',new THREE.BufferAttribute(dustPositions,3));const dust=new THREE.Points(dustGeometry,new THREE.PointsMaterial({color:0xffe7bd,size:.035,transparent:true,opacity:.28,depthWrite:false,blending:THREE.AdditiveBlending}));world.add(dust);
   const meshes=new Map<string,THREE.Group>();
   const outfitBases=new Map<Outfit,THREE.Group>();
   function avatar(player:ViewPlayer){
@@ -315,6 +340,7 @@ function makeScene(container:HTMLElement){
     const shadow=new THREE.Mesh(new THREE.CircleGeometry(.38,20),new THREE.MeshBasicMaterial({color:0x1b2730,transparent:true,opacity:.25,depthWrite:false}));
     shadow.rotation.x=-Math.PI/2;shadow.position.y=.02;group.add(shadow);
     group.userData={walkBlend:0};
+    model.traverse(item=>{if(item instanceof THREE.Mesh){item.castShadow=true;item.receiveShadow=true;const materials=Array.isArray(item.material)?item.material:[item.material];materials.forEach(material=>{if(material instanceof THREE.MeshStandardMaterial){material.emissive.set(0x2a120b);material.emissiveIntensity=.035;material.roughness=.72;}});}});
     world.add(group);return group;
   }
   let current:View|null=null,currentFloor=-1,previous=performance.now();const lookTarget=new THREE.Vector3();
@@ -341,7 +367,7 @@ function makeScene(container:HTMLElement){
     }
       if(me){camera.position.set(me.x,me.floor*FLOOR_HEIGHT+1.68,me.z);lookTarget.set(me.x-Math.sin(yaw)*Math.cos(pitch),camera.position.y+Math.sin(pitch),me.z-Math.cos(yaw)*Math.cos(pitch));camera.lookAt(lookTarget);}
     }
-    renderer.render(world,camera);
+    dust.rotation.y=now*.000025;renderer.render(world,camera);
   }
   renderer.setAnimationLoop(frame);
   return {
