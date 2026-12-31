@@ -67,10 +67,11 @@ function resolve(s:GameState,now:number){
  }
  if(s.winner)s.phase='ended'
 }
-export function advance(s:GameState,now:number){
+export function advance(s:GameState,now:number,beforeBots?:(time:number)=>void){
  if(s.phase!=='active')return
  const beast=s.players.find(p=>p.cursed)!
  for(let t=Math.max(s.tick,now-1000);t<now&&s.phase==='active';t+=100){
+ beforeBots?.(Math.min(now,t+100))
  for(const p of s.players)if(p.ride&&p.ride.end<=now){p.floor=p.ride.to;delete p.ride;p.lastMove=now}
  for(const p of s.players)if(p.bot&&!p.caught&&(!p.cursed||t>=s.startedAt+8000)){
  botStep(p,p.cursed?s.players.filter(a=>!a.caught&&!a.cursed):[beast],Math.min(100,now-t)/1000,s.broken)
@@ -116,6 +117,13 @@ export function act(s:GameState,id:string,a:{kind:string;x?:number;z?:number;via
  p.x=l.x;p.z=l.z;p.ride={to,end:now+1700};return
  }
  if(a.kind!=='move')throw Error('Unknown action')
+ const path=validatedPath(s,p,a,now)
+ Object.assign(p,path[path.length-1].pos);p.lastMove=now;resolve(s,now)
+}
+
+type Move={x?:number;z?:number;via?:unknown}
+function validatedPath(s:GameState,p:Player,a:Move,now:number){
+ const path=[{pos:{x:p.x,z:p.z,floor:p.floor},distance:0}]
  // Replay from the authoritative position. Never trust a client floor or starting point.
  const via=a.via===undefined?[]:a.via
  if(!Array.isArray(via)||via.length>71)throw Error('Invalid path')
@@ -130,7 +138,34 @@ export function act(s:GameState,id:string,a:{kind:string;x?:number;z?:number;via
    const step=walk(cursor,x,z,s.broken)
    if(!step)throw Error('Blocked')
    cursor=step
+   path.push({pos:cursor,distance})
  }
- // Commit only after the complete path passes.
- Object.assign(p,cursor);p.lastMove=now;resolve(s,now)
+ return path
+}
+
+// In a one-human chase, replay the verified route alongside bot ticks. Never
+// rewind a committed tick or use client-supplied times for catch decisions.
+export function advanceRunner(s:GameState,id:string,a:Move,now:number){
+ const p=s.players.find(q=>q.id===id)
+ if(!p||s.phase!=='active'||p.cursed||p.caught||p.ride||s.players.some(q=>!q.bot&&q!==p))return false
+ const start=Math.max(s.tick,now-1000)
+ if(now<=start)return false
+ const path=validatedPath(s,p,a,now)
+ const total=path[path.length-1].distance
+ // Do not compress older movement into an implausibly fast run.
+ if(total>(now-start)*.008+1e-8)return false
+ let i=1
+ advance(s,now,time=>{
+   if(p.caught)return
+   const at=total*(time-start)/(now-start)
+   while(i<path.length-1&&path[i].distance<at)i++
+   const from=path[i-1],to=path[i]
+   const t=to.distance===from.distance?1:(at-from.distance)/(to.distance-from.distance)
+   const point=time===now?path[path.length-1].pos:walk(from.pos,
+     from.pos.x+(to.pos.x-from.pos.x)*t,from.pos.z+(to.pos.z-from.pos.z)*t,s.broken)
+   if(!point)throw Error('Blocked')
+   Object.assign(p,point)
+ })
+ p.lastMove=now
+ return true
 }

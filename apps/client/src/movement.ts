@@ -68,9 +68,9 @@ export function unpackMove(packet:Packet,current:View):View {
   })}
 }
 
-// Ease into confirmed positions. Large corrections still snap immediately.
+// Never jump across a room on a single delayed update.
 export function remoteStep(dist:number,dt:number,speed:number){
-  return dist>3?dist:Math.min(dist*(1-Math.exp(-22*dt)),dt*Math.max(speed,dist*8))
+  return Math.min(dist*(1-Math.exp(-22*dt)),Math.min(dt,.05)*Math.min(10,Math.max(speed,dist*8)))
 }
 
 // Keep one logical move in flight, even when a reply is lost.
@@ -98,9 +98,11 @@ export class PredictionWindow {
     // Increase promptly on slow replies, decay slowly when service improves.
     this.seconds=Math.max(sample,.9*this.seconds+.1*sample)
   }
-  step(requested:number,outstanding:number){
+  step(requested:number,outstanding:number,inFlight=0){
     const limit=Math.min(11.5,Math.max(5,2*6*this.seconds+2))
-    const remaining=Math.max(0,limit-outstanding)
+    // Already submitted movement is not part of the next route. Allow it
+    // separately while keeping the total prediction and next payload bounded.
+    const remaining=Math.max(0,Math.min(13.5-outstanding,limit-(outstanding-inFlight)))
     // Ease off over the last 1.5 units. Keep below the server's 12-unit ceiling.
     return Math.min(remaining,requested*Math.min(1,remaining/1.5))
   }

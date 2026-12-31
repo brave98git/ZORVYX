@@ -52,7 +52,7 @@ test('remote movement converges smoothly and compact replies preserve looks by I
     distance-=step
   }
   assert.ok(distance<.01)
-  assert.equal(remoteStep(4,1/60,5),4)
+  assert.ok(remoteStep(4,1/60,5)>0 && remoteStep(4,1/60,5)<.18)
   const current={players:[{id:'a'},{id:'b',look:[2],ride:{to:1,end:2}}]}
   const next=unpackMove({compact:1,players:[['b',2,3,1,true,null]]},current)
   assert.deepEqual(next.players,[{id:'b',look:[2],x:2,z:3,floor:1,caught:true,ride:undefined}])
@@ -92,4 +92,19 @@ test('a stalled request slows prediction gradually and cannot grow the route ind
   assert.ok(slowFrames>10)
   assert.ok(distance<12)
   assert.equal(w.step(.1,0),.1)
+})
+
+test('jitter after fast updates leaves room for the next run and limits beast jumps',async()=>{
+ const {PredictionWindow,remoteStep}=await import('../apps/client/src/movement.ts')
+ const w=new PredictionWindow()
+ for(let i=0;i<50;i++)w.observe(140)
+ assert.equal(w.step(5/60,6.4,3.2),5/60)
+ assert.equal(w.step(5/60,13.5,7),0)
+ let gap=4.1
+ for(let frame=0;frame<40;frame++){
+   const step=remoteStep(gap,1/60,4.1)
+   assert.ok(step<=10/60)
+   gap-=step
+ }
+ assert.ok(gap<.1)
 })

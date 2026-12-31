@@ -293,7 +293,7 @@ function makeScene(container:HTMLElement){
   const meshes=new Map<string,THREE.Group>()
   const movement=new Map<string,ReturnType<typeof gait>>()
   // Use measured distance and snapshot timing so limbs keep moving between packets.
-  const samples=new Map<string,{x:number,z:number,time:number,speed:number}>()
+  const samples=new Map<string,{x:number,z:number,time:number,speed:number,vx:number,vz:number,received:number}>()
   const shade=document.createElement('canvas');shade.width=shade.height=64
   const brush=shade.getContext('2d')!,gradient=brush.createRadialGradient(32,32,0,32,32,32)
   gradient.addColorStop(0,'#090505dc');gradient.addColorStop(1,'#09050500');brush.fillStyle=gradient;brush.fillRect(0,0,64,64)
@@ -304,13 +304,13 @@ function makeScene(container:HTMLElement){
       if(p.id===next.selfId)continue
       const old=samples.get(p.id)
       const time=next.serverTime
-      if(!old)samples.set(p.id,{x:p.x,z:p.z,time,speed:0})
+      if(!old)samples.set(p.id,{x:p.x,z:p.z,time,speed:0,vx:0,vz:0,received:performance.now()})
       else if(time>old.time){
        const d=Math.hypot(p.x-old.x,p.z-old.z)
        if(d>.015){
         const elapsed=Math.max(40,time-old.time)
         const speed=Math.min(p.cursed?6:5,d*1000/elapsed)
-        samples.set(p.id,{x:p.x,z:p.z,time,speed:old.speed?old.speed*.32+speed*.68:speed})
+        samples.set(p.id,{x:p.x,z:p.z,time,vx:(p.x-old.x)/d,vz:(p.z-old.z)/d,received:performance.now(),speed:old.speed?old.speed*.32+speed*.68:speed})
        }else if(time-old.time>390)old.speed=0
       }
       if(meshes.has(p.id))continue
@@ -336,7 +336,7 @@ function makeScene(container:HTMLElement){
     const duration=now-previous
     const dt=THREE.MathUtils.clamp(duration/1000,0,.12);previous=now
     if(duration>0&&duration<600)frameCost+=.105*(duration-frameCost)
-    if(now-sinceResize>1800){
+    if(now-sinceResize>(frameCost>35?600:1800)){
      const ratio=renderer.getPixelRatio()
      const next=THREE.MathUtils.clamp(ratio+(frameCost>35?-.17:frameCost<18?.08:0),.65,maxScale)
      if(Math.abs(next-ratio)>.01)renderer.setPixelRatio(next)
@@ -355,7 +355,7 @@ function makeScene(container:HTMLElement){
     if(!reconcileOnNext&&rollback.length)correct(p,rollback,correctionSpeed*dt,view.broken)
     else if(!reconcileOnNext&&!paused&&!mapOpen&&!me.caught&&!me.ride&&(!me.cursed||elapsed()>8000)&&(u||v)){
       const outstanding=inFlightDistance+trail.distance()
-      const d=prediction.step(dt*(keys.has('shift')?(me.cursed?1.95:1.55):stairs(room(p))?3.1:me.cursed?6:5),outstanding)/Math.hypot(u,v)
+      const d=prediction.step(dt*(keys.has('shift')?(me.cursed?1.95:1.55):stairs(room(p))?3.1:me.cursed?6:5),outstanding,inFlightDistance)/Math.hypot(u,v)
       const x=p.x+d*(u*Math.cos(yaw)+v*Math.sin(yaw)),z=p.z+d*(v*Math.cos(yaw)-u*Math.sin(yaw))
       const q=walk(p,x,z,view.broken)??walk(p,p.x,z,view.broken)??walk(p,x,p.z,view.broken)
       if(q&&d>0){
@@ -370,14 +370,21 @@ function makeScene(container:HTMLElement){
       const mesh=meshes.get(other.id);if(!mesh)continue
       mesh.visible=!other.caught&&Math.abs(elevation(other)-elevation(p))<4.5&&Math.hypot(other.x-p.x,other.z-p.z)<25
       if(!mesh.visible){mesh.position.set(other.x,elevation(other)+rideHeight(other),other.z);continue}
-      const dx=other.x-mesh.position.x,dz=other.z-mesh.position.z
+      const sample=samples.get(other.id)!
+      // Bridge short gaps in bot snapshots only on clear, level ground.
+      let target:Pos=other
+      if(other.bot&&other.cursed&&sample.speed&&!other.ride&&!stairs(room(other))){
+        const lead=Math.min(.32,Math.max(0,now-sample.received)/1000)*Math.min(4.1,sample.speed)
+        const guess=walk({x:other.x,z:other.z,floor:other.floor},other.x+sample.vx*lead,other.z+sample.vz*lead,view.broken)
+        if(guess&&guess.floor===other.floor&&!stairs(room(guess)))target=guess
+      }
+      const dx=target.x-mesh.position.x,dz=target.z-mesh.position.z
       const dist=Math.hypot(dx,dz)
       if(dist>.045){
        const angle=Math.atan2(-dx,-dz)-mesh.rotation.y
        mesh.rotation.y+=Math.atan2(Math.sin(angle),Math.cos(angle))*(1-Math.exp(-16*dt))
       }
-      const sample=samples.get(other.id)!
-      const speed=Date.now()+offset-sample.time<430?sample.speed:0
+      const speed=now-sample.received<750?sample.speed:0
       const pace=remoteStep(dist,dt,speed)
       if(dist>.001){
        mesh.position.x+=dx*pace/dist;mesh.position.z+=dz*pace/dist
@@ -387,7 +394,7 @@ function makeScene(container:HTMLElement){
       const ground={floor:other.floor,x:mesh.position.x,z:mesh.position.z}
       const y=stairs(room(ground))?elevation(ground):elevation(other)
       mesh.position.y=THREE.MathUtils.damp(mesh.position.y,y+rideHeight(other),22,dt)
-      movement.get(other.id)?.(dt,other.ride||dist>3?0:Math.min(other.cursed?6:5,pace/Math.max(dt,.001)))
+      movement.get(other.id)?.(dt,other.ride?0:Math.min(other.cursed?6:5,pace/Math.max(dt,.001)))
     }
     const dy=rideHeight(me)
 
@@ -429,5 +436,5 @@ async function poll(){
  polling=true
  try {const pollingCode=code,pollingToken=token;try{const next=await api(`/api/room?code=${encodeURIComponent(code)}`) as View;if(code===pollingCode&&token===pollingToken)acceptState(next);}catch(error){if(code!==pollingCode||token!==pollingToken)return;const message=(error as Error).message;if(message.includes('old game')||message.includes('old map')||message.includes('Session')){leave();toast('Please make a new room for the mansion game.');}else if(!view)toast(message);}} finally { polling=false }
 }
-poll();setInterval(()=>{if(view?.phase!=='ended' && !(view?.phase==='active' && !reconcileOnNext && performance.now()-lastMove<350))void poll()},350);render();
+poll();setInterval(()=>{if(view?.phase!=='ended' && !(view?.phase==='active' && !reconcileOnNext && (performance.now()-lastMove<350 || (moveBusy&&performance.now()-lastMove<1200&&view.players.every(p=>p.bot||p.id===view!.selfId)))))void poll()},350);render();
 

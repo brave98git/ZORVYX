@@ -1,7 +1,7 @@
 import client from './client-bundle.js';
 import preview from './preview-bundle.js';
 import { goodfishBold, goodfishRegular } from './font-bundle.js';
-import { act, advance, createRoom, FACES, makePlayer, OUTFITS, publicState, SUIT_COLORS, type Face, type GameState, type Outfit, type SuitColor } from '../../../packages/game/src/index';
+import { act, advanceRunner, advance, createRoom, FACES, makePlayer, OUTFITS, publicState, SUIT_COLORS, type Face, type GameState, type Outfit, type SuitColor } from '../../../packages/game/src/index';
 
 type Db = { prepare(sql: string): { bind(...args: unknown[]): { first<T>(): Promise<T | null>; run(): Promise<{ meta?: { changes?: number } }> } } };
 type Env = { DB: Db };
@@ -48,7 +48,7 @@ async function measure<T>(t:Timing|undefined,key:'readMs'|'writeMs',task:()=>Pro
   const start=Date.now()
   try{return await task()}finally{t[key]+=Date.now()-start}
 }
-async function mutate(db: Db, code: string, token: string, fn: (state: GameState, id: string) => void, timing?:Timing, delivery?:{moveId:string;origin:{x:number;z:number;floor:number}}) {
+async function mutate(db: Db, code: string, token: string, fn: (state: GameState, id: string) => void, timing?:Timing, delivery?:{moveId:string;origin:{x:number;z:number;floor:number}}, move?:Parameters<typeof advanceRunner>[2]) {
   for (let attempt = 0; attempt < 5; attempt++) {
     const retryStart=Date.now()
     if(timing && attempt)timing.retries++
@@ -65,8 +65,10 @@ async function mutate(db: Db, code: string, token: string, fn: (state: GameState
       actor.moveId=moveId
     }
     const now = Date.now();
-    advance(state, now);
-    fn(state, actor.id);
+    if(!move||!advanceRunner(state,actor.id,move,now)){
+      advance(state, now);
+      fn(state, actor.id);
+    }
     state.updatedAt = now;
     if (await measure(timing,'writeMs',()=>save(db, state, revision))) return publicState(state, actor.id, revision + 1);
     } finally { if(timing && attempt)timing.retryMs+=Date.now()-retryStart }
@@ -146,7 +148,7 @@ export default {
           ? {readMs:0,writeMs:0,retries:0,retryMs:0} : undefined
         let response:Response
         try {
-          const snapshot=await mutate(env.DB, code, token, (state, id) => act(state, id, action as {kind:string}, Date.now()), timing, timing ? data.delivery as Parameters<typeof mutate>[5] : undefined)
+          const snapshot=await mutate(env.DB, code, token, (state, id) => act(state, id, action as {kind:string}, Date.now()), timing, timing ? data.delivery as Parameters<typeof mutate>[5] : undefined, timing ? action : undefined)
           // During a round appearances are fixed. Keep the full legacy protocol available.
           response=json(timing && data.compact===1 && snapshot.phase==='active'
             ? {...snapshot,compact:1,players:snapshot.players.map(({id,x,z,floor,caught,ride})=>[id,x,z,floor,caught,ride??null])}
