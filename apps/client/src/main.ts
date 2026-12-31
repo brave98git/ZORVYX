@@ -152,7 +152,7 @@ async function enter(mode:'create'|'join'){
     acceptState(data.state);
   }catch(error){toast((error as Error).message);}
 }
-function leave(){prediction=new PredictionWindow();trail.clear();rollback=[];reconcileOnNext=false;code='';token='';view=null;confirmedPosition=null;predictedPosition=null;mapOpen=false;moveQueued=false;paused=false;keys.clear();scene?.destroy();scene=null;sessionStorage.removeItem('zorvyx-code');sessionStorage.removeItem('zorvyx-token');render();}
+function leave(){releaseMap();prediction=new PredictionWindow();trail.clear();rollback=[];reconcileOnNext=false;code='';token='';view=null;confirmedPosition=null;predictedPosition=null;mapOpen=false;moveQueued=false;paused=false;keys.clear();scene?.destroy();scene=null;sessionStorage.removeItem('zorvyx-code');sessionStorage.removeItem('zorvyx-token');render();}
 function exitGame(){
   const leavingCode=code,leavingToken=token;
   leave();
@@ -193,9 +193,46 @@ function chart(f:number){
  return `<svg viewBox="-2 -2 634 424" aria-label="Oakwood floor plan">${squares}${marks}<circle cx="-50" id="locator" r="8" fill="white" stroke="#ff6a1a" stroke-width="4"/></svg>`
 }
 const levels=['Ground floor','Upper floor','Attic']
-let mapped=0,offset=0
+let mapped=0,offset=0,threeMap=false,stacked=false
+type MapModule=typeof import('./manor-map')
+let activeMap:ReturnType<MapModule['mount']>|undefined
+let cameraState:ReturnType<MapModule['home']>|undefined
+let mapGeneration=0
+function releaseMap(){
+ mapGeneration++
+ activeMap?.destroy()
+ activeMap=undefined
+}
+async function displayMap(hud:HTMLElement){
+ releaseMap()
+ const host=hud.querySelector<HTMLElement>('#plan')!
+ const generation=mapGeneration
+ const selection=threeMap&&stacked?-1:mapped
+ hud.querySelectorAll<HTMLElement>('[data-level]').forEach(el=>{
+   el.hidden=el.dataset.level==='-1'&&!threeMap
+   el.setAttribute('aria-pressed',String(Number(el.dataset.level)===selection))
+ })
+ hud.querySelectorAll<HTMLElement>('[data-mode]').forEach(el=>el.setAttribute('aria-pressed',String((el.dataset.mode==='3')===threeMap)))
+ host.classList.toggle('model-view',threeMap)
+ hud.querySelector('.pause-card')?.classList.toggle('model-open',threeMap)
+ const help=hud.querySelector<HTMLElement>('.route-help')!
+ help.textContent=threeMap?'Drag to rotate · Scroll or pinch to zoom · Shift-drag or use two fingers to pan':'Plan your route. Keep moving to stay safe.'
+ if(!threeMap){host.innerHTML=chart(mapped);return}
+ host.textContent='Loading manor…'
+ try{
+   const url='/manor-map.js'
+   const module:MapModule=await import(url)
+   if(generation!==mapGeneration||!host.isConnected||!mapOpen)return
+   cameraState??=module.home(stacked)
+   activeMap=module.mount(host,selection,levels,cameraState)
+   if(predictedPosition&&view)activeMap.update(predictedPosition,view.broken)
+ }catch{
+   if(generation===mapGeneration)host.textContent='3D map unavailable. Switch to 2D or try again.'
+ }
+}
 function elapsed(){return Date.now()+offset-(view?.startedAt??0)}
 function renderHud(){
+ releaseMap()
  const hud=document.querySelector<HTMLElement>('#hud')!
  const me=self()!
  const symbol=(path:string)=>`<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke-width="1.7" stroke-linejoin="round"><path d="${path}"/></svg>`
@@ -205,7 +242,7 @@ function renderHud(){
  <div class="oakfoot"><span id="hint"></span><span class="control-note"><kbd>W A S D</kbd> Run <i>·</i> <kbd>Shift</kbd> Walk <i>·</i> Drag to look</span></div>
  <div class="touch-controls"><button data-key="w">▲</button><div><button data-key="a">◀</button><button data-key="s">▼</button><button data-key="d">▶</button></div><div><button data-action="up">E ↑</button><button data-action="down">Q ↓</button><button data-action="break">F ✕</button></div></div>
  ${paused||mapOpen?`<div class="game-modal"><div class="modal-card pause-card" role="dialog" aria-modal="true" aria-label="${mapOpen?'Manor map':'Game menu'}"><div class="modal-top"><span>${mapOpen?'EXPLORE THE ESTATE':'GAME SETTINGS'}</span><button id="back" aria-label="Resume game">Resume ↗</button></div>
- ${mapOpen?`<h2>Grand Oakwood Manor</h2><p>Plan your route. Keep moving to stay safe.</p><div class="floor-tabs">${levels.map((l,i)=>`<button class="setting-toggle" data-level="${i}" aria-pressed="${mapped===i}">${l}</button>`).join('')}</div><div id="plan"></div><div class="map-legend"><span><i class="you"></i>You</span><span><i class="lift"></i>Lift</span><span><i class="stair"></i>Stairs</span><span><i class="door"></i>Breakable door</span></div><p class="map-help">Walk onto stairs to climb. <kbd>E</kbd> Lift up · <kbd>Q</kbd> Lift down · <kbd>F</kbd> Break door</p>`:`<h2>Game menu</h2><p>Room <strong>${escape(code)}</strong> · The round keeps running.</p><div class="pause-links"><button id="sound"><small>AUDIO</small>Sound ${soundEnabled()?'on':'off'}</button><button id="light"><small>ATMOSPHERE</small>${lightMode==='day'?'Daylight':'Night'}</button><button id="photo"><small>CAPTURE</small>Save photo</button><button id="fov"><small>CAMERA</small>Field of view ${scene?.fov()}°</button></div><div class="howto"><h3>How to play</h3><p>Run with WASD. Hold Shift to walk. Drag to look. Use stairs or lifts to change floors. The beast catches survivors by getting close.</p></div>`}
+ ${mapOpen?`<div class="map-heading"><h2>Grand Oakwood Manor</h2><div class="map-mode" role="group" aria-label="Map view"><button data-mode="2">2D</button><button data-mode="3">3D</button></div></div><p class="route-help"></p><div class="floor-tabs">${levels.map((l,i)=>`<button class="setting-toggle" data-level="${i}" aria-pressed="${mapped===i}">${l}</button>`).join('')}<button class="setting-toggle" data-level="-1" hidden>All floors</button></div><div id="plan"></div><div class="map-legend"><span><i class="you"></i>You</span><span><i class="lift"></i>Lift</span><span><i class="stair"></i>Stairs</span><span><i class="door"></i>Breakable door</span><span class="secret-key"><i></i>Secret passage</span></div><p class="map-help">Walk onto stairs to climb. <kbd>E</kbd> Lift up · <kbd>Q</kbd> Lift down · <kbd>F</kbd> Break door</p>`:`<h2>Game menu</h2><p>Room <strong>${escape(code)}</strong> · The round keeps running.</p><div class="pause-links"><button id="sound"><small>AUDIO</small>Sound ${soundEnabled()?'on':'off'}</button><button id="light"><small>ATMOSPHERE</small>${lightMode==='day'?'Daylight':'Night'}</button><button id="photo"><small>CAPTURE</small>Save photo</button><button id="fov"><small>CAMERA</small>Field of view ${scene?.fov()}°</button></div><div class="howto"><h3>How to play</h3><p>Run with WASD. Hold Shift to walk. Drag to look. Use stairs or lifts to change floors. The beast catches survivors by getting close.</p></div>`}
  <button id="quit" class="pause-leave">Leave game <span>↗</span></button></div></div>`:''}`
  hud.querySelectorAll<HTMLElement>('[data-hero]').forEach(el=>Object.assign(el.style,el.dataset.hero==='-1'?monsterPortrait:portrait(Number(el.dataset.hero))))
  hud.querySelectorAll<HTMLButtonElement>('[data-action]').forEach(el=>el.onclick=()=>action(el.dataset.action!))
@@ -214,12 +251,22 @@ function renderHud(){
  bind('photo',savePhoto);bind('sound',()=>{setSoundEnabled(!soundEnabled());renderHud()})
  bind('light',()=>{setLightMode(lightMode==='day'?'night':'day');renderHud()})
  bind('fov',()=>{scene?.cycleFov();renderHud()})
- const draw=()=>{hud.querySelector('#plan')!.innerHTML=chart(mapped);hud.querySelectorAll<HTMLElement>('[data-level]').forEach(el=>el.setAttribute('aria-pressed',String(Number(el.dataset.level)===mapped)))}
- if(mapOpen)draw()
- hud.querySelectorAll<HTMLButtonElement>('[data-level]').forEach(b=>b.onclick=()=>{mapped=Number(b.dataset.level);draw()})
+ if(mapOpen)void displayMap(hud)
+ hud.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach(b=>b.onclick=()=>{
+   threeMap=b.dataset.mode==='3'
+   if(!threeMap){stacked=false;cameraState=undefined}
+   void displayMap(hud)
+ })
+ hud.querySelectorAll<HTMLButtonElement>('[data-level]').forEach(b=>b.onclick=()=>{
+   const f=Number(b.dataset.level)
+   if(stacked!==(f===-1))cameraState=undefined
+   stacked=f===-1
+   if(!stacked)mapped=f
+   void displayMap(hud)
+ })
  hud.querySelectorAll<HTMLButtonElement>('[data-key]').forEach(b=>{b.onpointerdown=()=>keys.add(b.dataset.key!);b.onpointerup=b.onpointerleave=b.onpointercancel=()=>{if(keys.delete(b.dataset.key!))sendMove()}})
 }
-function toggleMap(){playSound('click');mapped=predictedPosition?.floor??0;mapOpen=!mapOpen;paused=false;keys.clear();renderHud()}
+function toggleMap(){stacked=false;cameraState=undefined;playSound('click');mapped=predictedPosition?.floor??0;mapOpen=!mapOpen;paused=false;keys.clear();renderHud()}
 function updateHud(p:Pos){
  const me=self()!,t=elapsed(),left=Math.max(0,Math.ceil(120-t/1000))
  const write=(id:string,value:string)=>{const e=document.getElementById(id);if(e&&e.textContent!==value)e.textContent=value}
@@ -227,7 +274,8 @@ function updateHud(p:Pos){
  write('hint',me.caught?'Press Esc to leave the game':me.ride?'Lift moving…':nearbyLift(p)?[p.floor<2?'E · Go up':'',p.floor>0?'Q · Go down':''].filter(Boolean).join('   /   '):nearbyDoor(p,view!.broken)>=0?'F · Smash door':stairs(room(p))?'Keep moving to climb or go down':'Walk onto stairs to climb')
  write('clock',Math.floor(left/60)+':'+String(left%60).padStart(2,'0'))
  write('goal',me.caught?'You were caught':t<8000?'Beast released in '+Math.ceil(8-t/1000)+'s':(me.cursed?'Catch the survivors':'Avoid the beast')+' · '+view!.players.filter(q=>!q.cursed&&!q.caught).length+' left')
- if(mapOpen)for(const i of view!.broken)document.querySelector('[data-door="'+i+'"]')?.remove()
+ if(activeMap)activeMap.update(p,view!.broken)
+ else if(mapOpen)for(const i of view!.broken)document.querySelector('[data-door="'+i+'"]')?.remove()
  document.getElementById('clock')?.classList.toggle('urgent',left<=20)
  const dot=document.querySelector('#locator')
  if(dot){dot.setAttribute('visibility',mapped===p.floor?'visible':'hidden');dot.setAttribute('cx',String(p.x*10));dot.setAttribute('cy',String(p.z*10))}
@@ -238,7 +286,7 @@ function renderGame(){
 }
 function render(){
   const phase=view?.phase??'home';
-  if(phase!==lastPhase){window.scrollTo(0,0);keys.clear();if(scene){scene.destroy();scene=null;mapOpen=false;paused=false;}}
+  if(phase!==lastPhase){releaseMap();threeMap=stacked=false;cameraState=undefined;window.scrollTo(0,0);keys.clear();if(scene){scene.destroy();scene=null;mapOpen=false;paused=false;}}
   unmount?.();unmount=undefined
   lastPhase=phase;
   if(phase==='home')renderHome();else if(phase==='lobby')renderLobby();else if(phase==='ended')renderEnded();else renderGame();

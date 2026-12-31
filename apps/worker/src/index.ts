@@ -1,4 +1,4 @@
-import client from './client-bundle.js';
+import client, {manorMap} from './client-bundle.js';
 import preview from './preview-bundle.js';
 import { goodfishBold, goodfishRegular } from './font-bundle.js';
 import { act, advanceRunner, advance, createRoom, FACES, makePlayer, OUTFITS, publicState, SUIT_COLORS, type Face, type GameState, type Outfit, type SuitColor } from '../../../packages/game/src/index';
@@ -83,6 +83,7 @@ export default {
     const started=Date.now()
     const url = new URL(request.url);
     if (request.method === 'GET' && url.pathname === '/') return new Response(page, { headers: { 'content-type': 'text/html; charset=utf-8','cache-control':'no-store' } });
+    if (request.method === 'GET' && url.pathname === '/manor-map.js') return new Response(manorMap,{headers:{'content-type':'text/javascript; charset=utf-8','cache-control':'no-cache'}})
     if (request.method === 'GET' && url.pathname === '/app.js') return new Response(client, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' } });
     if (request.method === 'GET' && url.pathname === '/game-preview.jpg') return new Response(Uint8Array.from(atob(preview), c => c.charCodeAt(0)), { headers: { 'content-type': 'image/jpeg', 'cache-control': 'no-store' } });
     if (request.method === 'GET' && url.pathname === '/fonts/goodfish-bd.otf') return new Response(Uint8Array.from(atob(goodfishBold), c => c.charCodeAt(0)), { headers: { 'content-type': 'font/otf', 'cache-control': 'public, max-age=31536000, immutable' } });
