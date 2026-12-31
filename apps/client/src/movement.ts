@@ -88,3 +88,20 @@ export async function deliverMove<T>(send:()=>Promise<T>,active:()=>boolean,
     }
   }
 }
+
+// While one route travels to the server, the next route is already forming.
+// Budget for both at the fastest legal running speed, with room for jitter.
+export class PredictionWindow {
+  private seconds=.7
+  observe(ms:number){
+    const sample=Math.min(1,Math.max(0,ms/1000))
+    // Increase promptly on slow replies, decay slowly when service improves.
+    this.seconds=Math.max(sample,.9*this.seconds+.1*sample)
+  }
+  step(requested:number,outstanding:number){
+    const limit=Math.min(11.5,Math.max(5,2*6*this.seconds+2))
+    const remaining=Math.max(0,limit-outstanding)
+    // Ease off over the last 1.5 units. Keep below the server's 12-unit ceiling.
+    return Math.min(remaining,requested*Math.min(1,remaining/1.5))
+  }
+}

@@ -1,4 +1,4 @@
-import {remoteStep,unpackMove,MoveTrail,correct,deliverMove} from './movement'
+import {remoteStep,unpackMove,MoveTrail,correct,deliverMove,PredictionWindow} from './movement'
 import {gait} from './rig'
 import * as THREE from 'three';
 import {FACES,OUTFITS,SUIT_COLORS,type Face,type SuitColor,type publicState} from '../../../packages/game/src/index'
@@ -29,6 +29,7 @@ let confirmedPosition:{x:number;z:number;floor:number}|null=null;
 let predictedPosition:{x:number;z:number;floor:number}|null=null;
 const trail=new MoveTrail()
 let inFlightDistance=0
+let prediction=new PredictionWindow()
 let rollback:Pos[]=[],correctionSpeed=0
 const keys=new Set<string>();
 const faceLabel:Record<Face,string>={smile:'Happy',wink:'Wink',silly:'Silly',cool:'Cool',surprised:'Wow'};
@@ -122,6 +123,7 @@ function sendMove(){
       throw error
     }
   },active).then(packet=>{
+    if(active())prediction.observe(performance.now()-lastMove)
     if(code!==moveCode||token!==moveToken||view?.phase!=='active'||packet.revision<view.revision)return
     const next=unpackMove(packet,view)
     if(code===moveCode&&token===moveToken&&view?.phase==='active'){if(next.players.find(player=>player.id===next.selfId)?.floor!==moveFloor)playSound('stairs');acceptState(next);}
@@ -150,7 +152,7 @@ async function enter(mode:'create'|'join'){
     acceptState(data.state);
   }catch(error){toast((error as Error).message);}
 }
-function leave(){trail.clear();rollback=[];reconcileOnNext=false;code='';token='';view=null;confirmedPosition=null;predictedPosition=null;mapOpen=false;moveQueued=false;paused=false;keys.clear();scene?.destroy();scene=null;sessionStorage.removeItem('zorvyx-code');sessionStorage.removeItem('zorvyx-token');render();}
+function leave(){prediction=new PredictionWindow();trail.clear();rollback=[];reconcileOnNext=false;code='';token='';view=null;confirmedPosition=null;predictedPosition=null;mapOpen=false;moveQueued=false;paused=false;keys.clear();scene?.destroy();scene=null;sessionStorage.removeItem('zorvyx-code');sessionStorage.removeItem('zorvyx-token');render();}
 function exitGame(){
   const leavingCode=code,leavingToken=token;
   leave();
@@ -352,8 +354,8 @@ function makeScene(container:HTMLElement){
     const u=down('d','arrowright')-down('a','arrowleft'),v=down('s','arrowdown')-down('w','arrowup')
     if(!reconcileOnNext&&rollback.length)correct(p,rollback,correctionSpeed*dt,view.broken)
     else if(!reconcileOnNext&&!paused&&!mapOpen&&!me.caught&&!me.ride&&(!me.cursed||elapsed()>8000)&&(u||v)){
-      const remaining=Math.max(0,5-inFlightDistance-trail.distance())
-      const d=Math.min(remaining,dt*(keys.has('shift')?(me.cursed?1.95:1.55):stairs(room(p))?3.1:me.cursed?6:5))/Math.hypot(u,v)
+      const outstanding=inFlightDistance+trail.distance()
+      const d=prediction.step(dt*(keys.has('shift')?(me.cursed?1.95:1.55):stairs(room(p))?3.1:me.cursed?6:5),outstanding)/Math.hypot(u,v)
       const x=p.x+d*(u*Math.cos(yaw)+v*Math.sin(yaw)),z=p.z+d*(v*Math.cos(yaw)-u*Math.sin(yaw))
       const q=walk(p,x,z,view.broken)??walk(p,p.x,z,view.broken)??walk(p,x,p.z,view.broken)
       if(q&&d>0){

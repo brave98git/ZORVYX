@@ -58,3 +58,38 @@ test('remote movement converges smoothly and compact replies preserve looks by I
   assert.deepEqual(next.players,[{id:'b',look:[2],x:2,z:3,floor:1,caught:true,ride:undefined}])
   assert.ok(current.players[1].ride)
 })
+
+test('continuous running across two overlapping movement intervals at 60 fps',async()=>{
+  const {PredictionWindow}=await import('../apps/client/src/movement.ts')
+  for(const speed of [5,6])for(const delays of [[350],[500],[600],[700],[600,700,500,700]]){
+    const window=new PredictionWindow()
+    let sent=0,queued=0,due=0,n=0,last=-9,delay=0
+    for(let frame=0;frame<600;frame++){
+      if(sent&&frame===due){window.observe(delay);sent=0}
+      const step=window.step(speed/60,sent+queued)
+      assert.equal(step,speed/60,'unexpected slowdown at '+delays+' ms, frame '+frame)
+      queued+=step
+      if(!sent&&frame-last>=9){
+        last=frame;delay=delays[n++%delays.length];due=frame+Math.round(delay*.06)
+        sent=queued;queued=0
+      }
+    }
+  }
+})
+test('a stalled request slows prediction gradually and cannot grow the route indefinitely',async()=>{
+  const {PredictionWindow}=await import('../apps/client/src/movement.ts')
+  const w=new PredictionWindow()
+  for(let i=0;i<50;i++)w.observe(100)
+  assert.ok(w.step(.1,5)<.1)
+  w.observe(700)
+  assert.equal(w.step(.1,5),.1)
+  let distance=0,slowFrames=0
+  for(let frame=0;frame<600;frame++){
+    const step=w.step(.1,distance)
+    if(step>0.001&&step<.099)slowFrames++
+    distance+=step
+  }
+  assert.ok(slowFrames>10)
+  assert.ok(distance<12)
+  assert.equal(w.step(.1,0),.1)
+})
