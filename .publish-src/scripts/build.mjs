@@ -1,0 +1,25 @@
+import { build } from 'esbuild';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+
+await mkdir('dist/server', { recursive: true });
+await mkdir('dist/.openai', { recursive: true });
+const client = await build({
+  entryPoints: ['apps/client/src/main.ts'], bundle: true, minify: true,
+  format: 'esm', target: 'es2022', write: false,
+  outfile: 'app.js',
+  loader: { '.css': 'text' }
+});
+const js = client.outputFiles.find(file => file.path.endsWith('.js'))?.text;
+if (!js) throw new Error('Client bundle missing');
+await writeFile('apps/worker/src/client-bundle.js', `export default ${JSON.stringify(js)};\n`);
+const preview = await readFile('apps/client/assets/game-preview.jpg');
+await writeFile('apps/worker/src/preview-bundle.js', `export default ${JSON.stringify(preview.toString('base64'))};\n`);
+const goodfishBold = await readFile('apps/client/assets/fonts/goodfish-bd.otf');
+const goodfishRegular = await readFile('apps/client/assets/fonts/goodfish-rg.otf');
+await writeFile('apps/worker/src/font-bundle.js', `export const goodfishBold = ${JSON.stringify(goodfishBold.toString('base64'))};\nexport const goodfishRegular = ${JSON.stringify(goodfishRegular.toString('base64'))};\n`);
+await build({
+  entryPoints: ['apps/worker/src/index.ts'], bundle: true, minify: true,
+  format: 'esm', platform: 'browser', target: 'es2022',
+  outfile: 'dist/server/index.js'
+});
+await writeFile('dist/.openai/hosting.json', await readFile('.openai/hosting.json'));
