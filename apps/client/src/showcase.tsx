@@ -19,6 +19,7 @@ function Icon({name='cube'}:{name?:string}){
  return <svg width="19" height="19" viewBox="0 0 24 24" fill={name==='play'?'currentColor':'none'} stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round"><path d={paths[name]}/></svg>
 }
 function Logo(){return <a className="sigil" href="#top"><svg width="35" height="41" viewBox="0 0 40 46" fill="#ff6a1a"><path d="M2 6 35 3 13 34 36 30l-6 8-28 4L24 11 8 14zM1 0l10 4-5 1zm36 44-11-4 6-1zM7 16l6 3-5 7zm26 12-6-3 6-7z"/></svg>ZORVYX</a>}
+export const lobbyTheme=fonts
 export const portrait=(i:number)=>({backgroundImage:'url('+portraits+')',backgroundSize:'403% 202%',backgroundPosition:(i%4)*100/3+'% '+(i<4?0:100)+'%'})
 type Props={chart:(f:number)=>string,enter:(mode:'create'|'join')=>void,playerName:string,light:string,setLight:(v:'day'|'night')=>void}
 function Manor({chart}:Pick<Props,'chart'>){

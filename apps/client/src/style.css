@@ -71,3 +71,49 @@
 #plan svg,.brief-panel svg,.visual-core svg{width:100%;display:block}
 #plan svg{max-height:48vh}.game-screen{min-height:0}
 @media(max-width:700px){.oakbar,.oakfoot{gap:6px;font-size:12px;padding:6px}.oakfoot span+span{display:none}.touch-controls button{touch-action:none}}
+
+/* Lobby uses the showcase design system. */
+.shell.lobby-shell{background:radial-gradient(ellipse at 10% 6%,#ff6a1a0c,transparent 40%),radial-gradient(ellipse at 90% 65%,#38bdf807,transparent 50%),#0b0e14;color:#f8fafc;font-family:Jakarta,sans-serif}
+.lobby-shell:before,.lobby-shell:after{display:none}
+.lobby-shell .site-header{height:80px;padding:0 6%;background:#0b0e14db;border-bottom:1px solid #ffffff14;backdrop-filter:blur(16px)}
+.lobby-shell .brand{font:800 23px Cinzel;letter-spacing:.12em}
+.lobby-shell .brand b,.lobby-shell .brand-mark{color:#ff6a1a}
+.lobby-shell .brand-mark{border-color:#ff6a1a}
+.lobby-shell .header-status,.lobby-shell .eyebrow,.lobby-shell .panel-kicker,.lobby-shell .code-chip span,.lobby-shell .code-chip small{font:500 11px JetBrains,monospace;letter-spacing:.16em;color:#94a3b8}
+.lobby-shell .header-status i,.lobby-shell .roster-row i{background:#38bdf8;box-shadow:0 0 12px #38bdf850}
+.lobby-shell .text-button{font:600 13px Jakarta;color:#cbd5e1;letter-spacing:0;border:1px solid #ffffff25;border-radius:7px;padding:12px 19px}
+.lobby-shell .lobby{width:min(1400px,88%);padding:48px 0 60px;margin:auto}
+.lobby-shell .lobby-head{margin-bottom:32px;gap:30px}
+.lobby-shell .lobby-intro h1{font:700 clamp(42px,4.5vw,74px)/1.08 Cinzel;letter-spacing:-.035em;margin:18px 0 18px}
+.lobby-shell h1 em{color:#ff6a1a;font-style:normal}
+.lobby-shell .lobby-intro p{font:400 15px/1.8 Jakarta;color:#cbd5e1;max-width:560px;margin-bottom:18px}
+.lobby-shell .eyebrow{color:#ff6a1a}
+.lobby-shell .line{background:#ff6a1a}
+.lobby-shell .lobby-stat-row{gap:26px;margin:20px 0 0}
+.lobby-shell .lobby-stat-row span{border-top:1px solid #ffffff18;font:500 11px JetBrains;color:#64748b}
+.lobby-shell .lobby-stat-row b{color:#d4b55c;font-size:20px}
+.lobby-shell .code-chip{background:#141923;border:1px solid #ff6a1a50;border-radius:12px;box-shadow:0 14px 40px #0003;width:265px;padding:26px}
+.lobby-shell .code-chip b{font:500 32px JetBrains;letter-spacing:.14em;color:#f8fafc}
+.lobby-shell .code-chip i{color:#ff6a1a}
+.lobby-shell .lobby-grid{grid-template-columns:1.4fr 1fr;gap:24px}
+.lobby-shell .panel{background:#141923;border:1px solid #ffffff16;border-radius:14px;padding:26px;box-shadow:none}
+.lobby-shell .panel-heading{border-bottom:1px solid #ffffff12;padding-bottom:20px;margin-bottom:20px}
+.lobby-shell .panel h2{font:700 24px Cinzel;color:#f8fafc;margin-top:8px}
+.lobby-shell .panel-heading strong{color:#ff6a1a;font:500 20px JetBrains}
+.lobby-shell .panel-heading strong small{color:#64748b}
+.lobby-shell .player-panel{min-height:360px}
+.lobby-shell .roster{gap:12px}
+.lobby-shell .roster-row{background:#1c2331;border:1px solid #ffffff12;border-radius:10px;padding:14px;min-height:78px}
+.lobby-shell .roster-name{font:600 15px Jakarta}
+.lobby-shell .roster-row small{color:#94a3b8;font:500 10px JetBrains}
+.lobby-shell .avatar{width:48px;height:48px;border:1px solid #d4b55c65;border-radius:50%}
+.lobby-shell .panel-bottom{border-top:1px solid #ffffff12;padding-top:20px;gap:12px}
+.lobby-shell .panel-bottom p{color:#94a3b8;font:400 12px/1.6 Jakarta}
+.lobby-shell .primary,.lobby-shell .secondary{font:700 12px Jakarta;letter-spacing:0;border-radius:7px;padding:15px 19px;box-shadow:none}
+.lobby-shell .primary{background:#ff6a1a;border:1px solid #ff8544;color:#160c05;box-shadow:0 0 22px #ff6a1a18}
+.lobby-shell .secondary{background:#1c2331;border:1px solid #ffffff25;color:#cbd5e1}
+.lobby-shell .brief-panel h3{font:600 16px Jakarta;color:#cbd5e1}
+.lobby-shell .brief-panel svg{max-height:210px;background:#0b0e14;border:1px solid #ffffff12;border-radius:8px;padding:8px}
+.lobby-shell .brief-panel p{font:400 13px/1.8 Jakarta;color:#94a3b8;margin:16px 0 0}
+.lobby-shell button:hover{filter:brightness(1.15)}
+@media(max-width:800px){.lobby-shell .lobby-grid{grid-template-columns:1fr}.lobby-shell .lobby-head{align-items:start}.lobby-shell .code-chip{width:100%}.lobby-shell .lobby{padding-top:28px}.lobby-shell .header-status{display:none}.lobby-shell .panel{padding:20px}.lobby-shell .panel-bottom{flex-wrap:wrap}}
