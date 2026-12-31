@@ -1,4 +1,4 @@
-import {remoteStep,unpackMove,MoveTrail,correct,deliverMove,PredictionWindow} from './movement'
+import {remoteStep,unpackMove,MoveTrail,correct,deliverMove,PredictionWindow,BotPreview} from './movement'
 import {gait} from './rig'
 import * as THREE from 'three';
 import {FACES,OUTFITS,SUIT_COLORS,type Face,type SuitColor,type publicState} from '../../../packages/game/src/index'
@@ -293,24 +293,27 @@ function makeScene(container:HTMLElement){
   const meshes=new Map<string,THREE.Group>()
   const movement=new Map<string,ReturnType<typeof gait>>()
   // Use measured distance and snapshot timing so limbs keep moving between packets.
-  const samples=new Map<string,{x:number,z:number,time:number,speed:number,vx:number,vz:number,received:number}>()
+  const preview=new BotPreview()
+  const gaitTime=new Map<string,number>()
+  const samples=new Map<string,{x:number,z:number,time:number,speed:number,received:number}>()
   const shade=document.createElement('canvas');shade.width=shade.height=64
   const brush=shade.getContext('2d')!,gradient=brush.createRadialGradient(32,32,0,32,32,32)
   gradient.addColorStop(0,'#090505dc');gradient.addColorStop(1,'#09050500');brush.fillStyle=gradient;brush.fillRect(0,0,64,64)
   const contact=new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(shade),transparent:true,depthWrite:false})
   let previous=performance.now(),lastPulse=0,released=false
   function update(next:View){
+    preview.reset(next,performance.now())
     for(const p of next.players){
       if(p.id===next.selfId)continue
       const old=samples.get(p.id)
       const time=next.serverTime
-      if(!old)samples.set(p.id,{x:p.x,z:p.z,time,speed:0,vx:0,vz:0,received:performance.now()})
+      if(!old)samples.set(p.id,{x:p.x,z:p.z,time,speed:0,received:performance.now()})
       else if(time>old.time){
        const d=Math.hypot(p.x-old.x,p.z-old.z)
        if(d>.015){
         const elapsed=Math.max(40,time-old.time)
         const speed=Math.min(p.cursed?6:5,d*1000/elapsed)
-        samples.set(p.id,{x:p.x,z:p.z,time,vx:(p.x-old.x)/d,vz:(p.z-old.z)/d,received:performance.now(),speed:old.speed?old.speed*.32+speed*.68:speed})
+        samples.set(p.id,{x:p.x,z:p.z,time,received:performance.now(),speed:old.speed?old.speed*.32+speed*.68:speed})
        }else if(time-old.time>390)old.speed=0
       }
       if(meshes.has(p.id))continue
@@ -366,25 +369,20 @@ function makeScene(container:HTMLElement){
       }
       if(now-lastMove>=140)sendMove()
     }
+    const fraction=preview.sample(now,view.selfId,p)
     for(const other of view.players){
       const mesh=meshes.get(other.id);if(!mesh)continue
       mesh.visible=!other.caught&&Math.abs(elevation(other)-elevation(p))<4.5&&Math.hypot(other.x-p.x,other.z-p.z)<25
       if(!mesh.visible){mesh.position.set(other.x,elevation(other)+rideHeight(other),other.z);continue}
       const sample=samples.get(other.id)!
-      // Bridge short gaps in bot snapshots only on clear, level ground.
-      let target:Pos=other
-      if(other.bot&&other.cursed&&sample.speed&&!other.ride&&!stairs(room(other))){
-        const lead=Math.min(.32,Math.max(0,now-sample.received)/1000)*Math.min(4.1,sample.speed)
-        const guess=walk({x:other.x,z:other.z,floor:other.floor},other.x+sample.vx*lead,other.z+sample.vz*lead,view.broken)
-        if(guess&&guess.floor===other.floor&&!stairs(room(guess)))target=guess
-      }
+      const target=other.bot?preview.target(other,fraction):other
       const dx=target.x-mesh.position.x,dz=target.z-mesh.position.z
       const dist=Math.hypot(dx,dz)
       if(dist>.045){
        const angle=Math.atan2(-dx,-dz)-mesh.rotation.y
        mesh.rotation.y+=Math.atan2(Math.sin(angle),Math.cos(angle))*(1-Math.exp(-16*dt))
       }
-      const speed=now-sample.received<750?sample.speed:0
+      const speed=other.bot?(other.cursed?4.1:3.65):now-sample.received<750?sample.speed:0
       const pace=remoteStep(dist,dt,speed)
       if(dist>.001){
        mesh.position.x+=dx*pace/dist;mesh.position.z+=dz*pace/dist
@@ -394,7 +392,14 @@ function makeScene(container:HTMLElement){
       const ground={floor:other.floor,x:mesh.position.x,z:mesh.position.z}
       const y=stairs(room(ground))?elevation(ground):elevation(other)
       mesh.position.y=THREE.MathUtils.damp(mesh.position.y,y+rideHeight(other),22,dt)
-      movement.get(other.id)?.(dt,other.ride?0:Math.min(other.cursed?6:5,pace/Math.max(dt,.001)))
+      // Distant runners still move every frame. Only sample their limb poses less frequently.
+      const poseDt=(gaitTime.get(other.id)??0)+dt
+      if(!other.cursed&&Math.hypot(target.x-p.x,target.z-p.z)>12&&poseDt<1/24){
+        gaitTime.set(other.id,poseDt)
+      }else{
+        movement.get(other.id)?.(poseDt,other.ride?0:Math.min(other.cursed?6:5,pace/Math.max(dt,.001)))
+        gaitTime.set(other.id,0)
+      }
     }
     const dy=rideHeight(me)
 

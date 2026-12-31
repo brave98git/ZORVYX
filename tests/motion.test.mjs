@@ -108,3 +108,31 @@ test('jitter after fast updates leaves room for the next run and limits beast ju
  }
  assert.ok(gap<.1)
 })
+
+test('700 ms chase preview keeps bots moving and matches authoritative steps without changing snapshots',async()=>{
+ const {BotPreview}=await import('../apps/client/src/movement.ts')
+ const {makePlayer,publicState,createRoom,advance}=await import('../packages/game/src/index.ts')
+ const human=Object.assign(makePlayer('h','t','Human',0),{x:34,z:31.5})
+ const beast=Object.assign(makePlayer('b','','Beast',0,true),{x:28.5,z:31.5,cursed:true})
+ const runner=Object.assign(makePlayer('r','','Runner',0,true),{x:38,z:31.5})
+ const s=createRoom('ABC234',human,0)
+ s.players.push(beast,runner)
+ Object.assign(s,{phase:'active',tick:9000})
+ const view=publicState(s,'h'),saved=structuredClone(view),preview=new BotPreview()
+ preview.reset(view,0)
+ const last=view.players.map(p=>({...p}))
+ for(let frame=1;frame<=42;frame++){
+   const fraction=preview.sample(frame*1000/60,'h',human)
+   for(const i of [1,2]){
+     const q=preview.target(view.players[i],fraction)
+     const step=Math.hypot(q.x-last[i].x,q.z-last[i].z)
+     assert.ok(step>.01&&step<.07)
+     last[i]=q
+   }
+ }
+ advance(s,9700)
+ for(const i of [1,2]){
+   assert.ok(Math.hypot(last[i].x-s.players[i].x,last[i].z-s.players[i].z)<1e-6)
+ }
+ assert.deepEqual(view,saved)
+})

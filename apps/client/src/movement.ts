@@ -107,3 +107,44 @@ export class PredictionWindow {
     return Math.min(remaining,requested*Math.min(1,remaining/1.5))
   }
 }
+
+import {stepBots} from '../../../packages/game/src/index.ts'
+
+// Predict at the server's 100 ms cadence on private copies. Between ticks,
+// the renderer follows the route rather than one frozen network position.
+export class BotPreview {
+  private tick=-1
+  private received=0
+  private index=0
+  private actors:View['players']=[]
+  private previous=new Map<string,Pos>()
+  private broken:number[]=[]
+  private release=0
+  reset(view:View,now:number){
+    if(view.tick===this.tick)return
+    this.tick=view.tick
+    this.received=now
+    this.release=view.startedAt+8000
+    this.index=0
+    this.broken=[...view.broken]
+    this.actors=view.players.map(p=>({...p}))
+    this.previous.clear()
+  }
+  sample(now:number,selfId:string,local:Pos){
+    const elapsed=Math.max(0,Math.min(800,now-this.received))
+    while(this.index*100<elapsed){
+      for(const a of this.actors){
+        if(a.id===selfId)Object.assign(a,{x:local.x,z:local.z,floor:local.floor})
+        if(a.bot&&!a.caught)this.previous.set(a.id,{x:a.x,z:a.z,floor:a.floor})
+      }
+      stepBots(this.actors,.1,this.broken,this.tick+this.index*100>=this.release,true)
+      this.index++
+    }
+    return Math.max(0,Math.min(1,elapsed/100-this.index+1))
+  }
+  target(other:View['players'][number],fraction:number):Pos{
+    const a=this.previous.get(other.id),b=this.actors.find(p=>p.id===other.id)
+    if(!a||!b||a.floor!==other.floor||b.floor!==other.floor)return other
+    return {x:a.x+(b.x-a.x)*fraction,z:a.z+(b.z-a.z)*fraction,floor:a.floor}
+  }
+}

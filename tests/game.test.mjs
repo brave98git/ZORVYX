@@ -161,3 +161,31 @@ test('solo bot chase checks a runner along the route, not at a stale position',a
  multi.players[1].bot=false
  assert.equal(advanceRunner(multi,p.id,{x:33.5,z:31.5},9700),false)
 })
+
+test('five overlapping runners spread out without exceeding speed or crossing walls',async()=>{
+ const {stepBots}=await import('../packages/game/src/index.ts')
+ const beast=Object.assign(makePlayer('b','','Beast',0,true),{x:31.5,z:3.5,cursed:true})
+ const runners=Array.from({length:5},(_,i)=>Object.assign(makePlayer(String(i),'','Scout',0,true),{x:31.5,z:31.5}))
+ const broken=[]
+ for(let tick=0;tick<60;tick++){
+   const prev=runners.map(p=>({...p}))
+   stepBots([beast,...runners],.1,broken,false)
+   runners.forEach((p,i)=>{
+     assert.ok(Math.hypot(p.x-prev[i].x,p.z-prev[i].z)<=.365001)
+     assert.ok(walk(prev[i],p.x,p.z,broken))
+   })
+ }
+ assert.ok(Math.max(...runners.map(p=>p.x))-Math.min(...runners.map(p=>p.x))>10)
+ for(let i=0;i<5;i++)for(let j=0;j<i;j++)
+   assert.ok(Math.hypot(runners[i].x-runners[j].x,runners[i].z-runners[j].z)>.6)
+})
+
+test('visual bot simulation cannot break a closed door',async()=>{
+ const {stepBots}=await import('../packages/game/src/index.ts')
+ const beast=Object.assign(makePlayer('b','','Beast',0,true),{x:13.5,z:31.5,cursed:true})
+ const human=Object.assign(makePlayer('h','','Runner',0),{x:17,z:31.5})
+ const broken=[]
+ for(let i=0;i<8;i++)stepBots([beast,human],.1,broken,true,true)
+ assert.deepEqual(broken,[])
+ assert.ok(beast.x<14)
+})

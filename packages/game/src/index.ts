@@ -32,31 +32,69 @@ for(const [id,p] of nodes){
  }
  edges.set(id,links)
 }
-function botStep(p:Player,targets:Player[],dt:number,broken:number[]){
- const next=new Map<number,number>(),queue=targets.map(key)
- for(const k of queue)next.set(k,k)
- if(p.cursed)for(const k of queue)for(const n of edges.get(k)??[])if(!next.has(n)){next.set(n,k);queue.push(n)}
+type Agent=Pick<Player,'id'|'x'|'z'|'floor'|'cursed'|'bot'|'caught'>
+// Share movement only. Catch decisions and door changes remain server-side.
+export function stepBots(players:Agent[],dt:number,broken:number[],released:boolean,preview=false){
+ const beast=players.find(p=>p.cursed)
+ if(!beast)return
+ const reserved=new Map<number,number>()
+ for(const p of players)if(p.bot&&!p.caught&&(!p.cursed||released)){
+   botStep(p,players,beast,dt,broken,reserved,preview)
+ }
+}
+function botStep(p:Agent,players:Agent[],beast:Agent,dt:number,broken:number[],reserved:Map<number,number>,preview:boolean){
  const id=key(p),centre=nodes.get(id)!
  let dest:Pos=centre
  if(p.cursed){
+ const targets=players.filter(a=>!a.caught&&!a.cursed)
+ const next=new Map<number,number>(),queue=targets.map(key)
+ for(const k of queue)next.set(k,k)
+ for(const k of queue)for(const n of edges.get(k)??[])if(!next.has(n)){next.set(n,k);queue.push(n)}
  const target=targets.find(t=>key(t)===id)
  dest=target??nodes.get(next.get(id)??id)!
  }else{
  const options=[...(edges.get(id)??[]),id]
- const score=(n:number)=>distance(nodes.get(n)!,targets[0])
- dest=nodes.get(options.sort((a,b)=>score(b)-score(a))[0])!
+ // Prefer a different exit when it is comparably safe. Keep the same
+ // ordering each tick so equal choices do not cause random direction changes.
+ let best=-Infinity,choice=id
+ for(const n of options){
+   const score=distance(nodes.get(n)!,beast)-Math.min(6,(reserved.get(n)??0)*4)
+   if(score>best){best=score;choice=n}
+ }
+ reserved.set(choice,(reserved.get(choice)??0)+1)
+ dest=nodes.get(choice)!
  }
  const step=(to:Pos)=>{
  const t=Math.min(1,dt*(p.cursed?4.1:3.65)/Math.max(.001,Math.hypot(to.x-p.x,to.z-p.z)))
  const x=p.x+(to.x-p.x)*t,z=p.z+(to.z-p.z)*t
- if(!walk(p,x,z,broken)&&walk(p,x,z)){
- const i=nearbyDoor(p,broken);if(i>=0)broken.push(i)
+ let q=walk(p,x,z,broken)
+ if(!preview&&!q&&walk(p,x,z)){
+   const i=nearbyDoor(p,broken)
+   if(i>=0){broken.push(i);q=walk(p,x,z,broken)}
  }
- return walk(p,x,z,broken)
+ return q
  }
  // Return to the centre line before turning into a narrow doorway.
  if(dest!==centre&&key(dest)!==id&&Math.abs((dest.x-centre.x)*(p.z-centre.z)-(dest.z-centre.z)*(p.x-centre.x))>5)dest=centre
- Object.assign(p,step(dest)??step(centre)??{})
+ const q=step(dest)??step(centre)
+ if(!q)return
+ if(!p.cursed&&!stairs(room(p))&&p.floor===q.floor){
+   // Sidestep instead of stacking at a shared exit. Never push another actor.
+   const near=players.filter(a=>a!==p&&a.bot&&!a.cursed&&!a.caught&&a.floor===p.floor&&Math.hypot(p.x-a.x,p.z-a.z)<1.5)
+   if(near.length){
+     const gap=(v:Pos)=>Math.min(...near.map(a=>Math.hypot(v.x-a.x,v.z-a.z)))
+     if(gap(q)<.92){
+       let best=gap(q),pick=q
+       const heading=Math.atan2(q.z-p.z,q.x-p.x)
+       for(const angle of [1.05,-1.05,1.57,-1.57]){
+         const side=walk(p,p.x+dt*3.65*Math.cos(heading+angle),p.z+dt*3.65*Math.sin(heading+angle),broken)
+         if(side&&side.floor===p.floor&&!stairs(room(side))&&gap(side)>best+.01){best=gap(side);pick=side}
+       }
+       Object.assign(p,pick);return
+     }
+   }
+ }
+ Object.assign(p,q)
 }
 function resolve(s:GameState,now:number){
  const beast=s.players.find(p=>p.cursed)
@@ -69,13 +107,10 @@ function resolve(s:GameState,now:number){
 }
 export function advance(s:GameState,now:number,beforeBots?:(time:number)=>void){
  if(s.phase!=='active')return
- const beast=s.players.find(p=>p.cursed)!
  for(let t=Math.max(s.tick,now-1000);t<now&&s.phase==='active';t+=100){
  beforeBots?.(Math.min(now,t+100))
  for(const p of s.players)if(p.ride&&p.ride.end<=now){p.floor=p.ride.to;delete p.ride;p.lastMove=now}
- for(const p of s.players)if(p.bot&&!p.caught&&(!p.cursed||t>=s.startedAt+8000)){
- botStep(p,p.cursed?s.players.filter(a=>!a.caught&&!a.cursed):[beast],Math.min(100,now-t)/1000,s.broken)
- }
+ stepBots(s.players,Math.min(100,now-t)/1000,s.broken,t>=s.startedAt+8000)
  resolve(s,Math.min(now,t+100))
  }
  s.tick=now
