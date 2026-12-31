@@ -2,17 +2,11 @@
 
 ## Game flow
 
-`lobby → active → ended`. The host starts a 5–12 player room. Each player receives a private target painting, one guaranteed piece of it, and three other cards. The rest of an 80 card deck is spread across ten rooms. Every painting has two copies of each of its four pieces, so players can collect, drop, and trade without a single missing card blocking completion. The puzzle board reveals owned pieces without showing the painting title. The first player to hold all four distinct pieces and claim the matching room wins.
+`lobby → active → ended`. The host starts a 5–12 player room. One random player becomes the beast. Contact within 1.65 metres on a clear path catches a survivor. The beast wins when all survivors are caught. Survivors win at 120 seconds or if the beast leaves.
 
 ## Packages and state
 
-- `packages/game` defines mansion floors, room coordinates, passable paths, card and trade rules, and winner check. The Worker imports this package for authoritative actions. The client imports map data and movement checks for immediate feedback.
-- `apps/client` renders an original procedural mansion in Three.js, draws original paintings on Canvas, and shows cards, puzzle board, floor map, trade offers, and controls. The camera stays at eye height in first person. The full map is a 2D overlay.
-- `apps/worker` serves the client and API from one origin. Guest tokens identify room members. D1 stores room JSON with a revision number. Compare and swap writes avoid silently losing simultaneous actions.
-- `scripts/dev.mjs` runs the built Worker locally with a SQLite adapter and serves a development only preview image upload route. The hosted Worker has no preview upload route.
-
-The mansion has a grand hall and five rooms on each of two floors. The central staircase switches floors; room actions and trading require players to be on the same floor. Outer walls, windows, and ceilings enclose each level. The mansion, furniture, and paintings are procedural original art. Oak, limestone, brass, rugs, and each room's colour make areas easier to recognise.
-
-## Current limits
-
-Polling and a single JSON row per room suit small matches. Larger public matches need a dedicated real time room service, connection recovery, abuse controls, and load tests. Computer players are stationary trading partners for local practice. Guest sessions do not provide account recovery. The art and character models are procedural and can later be replaced with authored assets.
+- `packages/game/src/manor.ts` defines the three floor grids, openings, stairs and collision checks shared by browser and Worker. Each cell spans seven metres.
+- `apps/client` renders instanced Three.js geometry and SVG maps. Floor height follows the player along each staircase.
+- `apps/worker` authenticates room tokens and saves versioned room snapshots to D1. Actions and room reads advance the clock and computer players. Bot catch-up is limited to one second per request. There is no background process for empty rooms.
+- `scripts/dev.mjs` serves the same Worker locally with SQLite.

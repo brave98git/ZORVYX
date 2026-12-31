@@ -1,4 +1,4 @@
-import { type StationId } from '../../../packages/game/src/index';
+type StationId='arcade'|'market'|'garden'|'studio'|'hotel'|'tram'|'homes'|'radio'|'gate'|'terrace'
 
 const canvases = new Map<StationId,HTMLCanvasElement>();
 const urls = new Map<StationId,string>();

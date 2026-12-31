@@ -34,7 +34,7 @@ async function load(db: Db, code: string) {
   const row = await db.prepare('SELECT state, revision FROM rooms WHERE code = ?').bind(code).first<{state:string;revision:number}>();
   if (!row) throw new Error('Room not found');
   const state=JSON.parse(row.state) as GameState;
-  if(state.layoutVersion!==2)throw new Error('This room uses the old map. Please make a new room');
+  if(state.layoutVersion!==3)throw new Error('This room uses the old map. Please make a new room');
   return { state, revision: row.revision };
 }
 async function save(db: Db, state: GameState, revision: number) {
@@ -56,17 +56,17 @@ async function mutate(db: Db, code: string, token: string, fn: (state: GameState
   throw new Error('Room is busy; retry');
 }
 
-const page = `<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#182b3a"><title>PROJECT ZORVYX — The Mansion</title><meta name="description" content="Explore a two floor 3D mansion, collect picture cards, and find the matching painting."></head><body><div id="app"></div><script type="module" src="/app.js?v=5"></script></body></html>`;
+const page = `<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#182b3a"><title>PROJECT ZORVYX — The Mansion</title><meta name="description" content="Survive the beast in Grand Oakwood Manor."></head><body><div id="app"></div><script type="module" src="/app.js?v=oakwood3"></script></body></html>`;
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
-    if (request.method === 'GET' && url.pathname === '/') return new Response(page, { headers: { 'content-type': 'text/html; charset=utf-8' } });
+    if (request.method === 'GET' && url.pathname === '/') return new Response(page, { headers: { 'content-type': 'text/html; charset=utf-8','cache-control':'no-store' } });
     if (request.method === 'GET' && url.pathname === '/app.js') return new Response(client, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' } });
     if (request.method === 'GET' && url.pathname === '/game-preview.jpg') return new Response(Uint8Array.from(atob(preview), c => c.charCodeAt(0)), { headers: { 'content-type': 'image/jpeg', 'cache-control': 'no-store' } });
     if (request.method === 'GET' && url.pathname === '/fonts/goodfish-bd.otf') return new Response(Uint8Array.from(atob(goodfishBold), c => c.charCodeAt(0)), { headers: { 'content-type': 'font/otf', 'cache-control': 'public, max-age=31536000, immutable' } });
     if (request.method === 'GET' && url.pathname === '/fonts/goodfish-rg.otf') return new Response(Uint8Array.from(atob(goodfishRegular), c => c.charCodeAt(0)), { headers: { 'content-type': 'font/otf', 'cache-control': 'public, max-age=31536000, immutable' } });
-    if (request.method === 'GET' && url.pathname === '/api/health') return json({ ok: true, game: 'PROJECT ZORVYX', version: '0.3.0' });
+    if (request.method === 'GET' && url.pathname === '/api/health') return json({ ok: true, game: 'PROJECT ZORVYX', version: '1.0.0' });
     if (!url.pathname.startsWith('/api/')) return new Response('Not found', { status: 404 });
     if (!env.DB) return error('Database binding unavailable', 503);
     try {
@@ -101,6 +101,7 @@ export default {
         const {state,revision}=await load(env.DB,code);
         const actor=state.players.find(player=>player.token===token&&!player.bot);
         if(!actor)throw new Error('Session expired or not in room');
+        if(state.phase==='active'&&Date.now()-state.tick>=240)return json(await mutate(env.DB,code,token,()=>{}));
         return json(publicState(state,actor.id,revision));
       }
       if (request.method === 'POST' && url.pathname === '/api/action') {

@@ -21,7 +21,7 @@ async function request(path,method='GET',payload,token='') {
   return {status:response.status,data:await response.json()};
 }
 
-test('two clients can join a card match and see only their own picture goal',async()=>{
+test('two clients can join a hunt and see the same beast',async()=>{
   const first=await request('/api/rooms','POST',{name:'Ada',face:'silly',suitColor:'pink'});
   assert.equal(first.status,201);
   const {code,token}=first.data;
@@ -36,11 +36,10 @@ test('two clients can join a card match and see only their own picture goal',asy
   const started=await request('/api/action','POST',{code,action:{kind:'start'}},token);
   assert.equal(started.status,200);
   assert.equal(started.data.phase,'active');
-  assert.equal(started.data.players[0].cards.length,4);
-  assert.ok(started.data.goal);
-  assert.equal(started.data.players.filter(p=>p.goal).length,1);
+  assert.equal(started.data.players.filter(p=>p.cursed).length,1);
+  assert.ok(!("cards" in started.data.players[0]));
   const lin=await request(`/api/room?code=${code}`,'GET',undefined,second.data.token);
-  assert.equal(lin.data.players.filter(p=>p.goal).length,1);
+  assert.deepEqual(lin.data.players,started.data.players);
   assert.notEqual(lin.data.selfId,started.data.selfId);
   assert.equal(lin.data.revision,started.data.revision);
   const linAgain=await request(`/api/room?code=${code}`,'GET',undefined,second.data.token);
