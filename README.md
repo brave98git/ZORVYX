@@ -42,9 +42,9 @@ Guest room tokens stay in browser session storage. The Worker checks movement, c
 
 ## Studio and navigation
 
-Use **Play Game** to create or join a room. A roster card opens the customisation drawer. In **Launch 3D Viewer**, select a hero or Krothar and toggle **Run** to inspect the animation. Their GLB exports include the Run clip. Prop exports are static. The cover and portrait illustrations are separate from the real-time Three.js meshes.
+Use **Play Game** to create or join a room. A roster card opens the customisation drawer. In **Launch 3D Viewer**, select a hero or Krothar and toggle **Walk** or **Run** to inspect the animation. Their GLB exports include both clips. Prop exports are static. The cover and portrait illustrations are separate from the real-time Three.js meshes.
 
-Press **V** for the three floors. Walk up the curved foyer stairs or take a blue lift with **E** to go up and **Q** to go down. Press **F** near a boarded door to clear it for everyone. Press **Esc** for settings and exit.
+Use **WASD** to run or hold **Shift** while moving to walk. Press **V** for the three floors. Walk up the curved foyer stairs or take a blue lift with **E** to go up and **Q** to go down. Press **F** near a boarded door to clear it for everyone. Press **Esc** for settings and exit.
 
 ## Rebuild the character library
 

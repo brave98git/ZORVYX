@@ -2,6 +2,7 @@ import {gait} from './rig'
 import * as THREE from 'three';
 import {FACES,OUTFITS,SUIT_COLORS,type Face,type SuitColor,type publicState} from '../../../packages/game/src/index'
 import {doors,height,nearbyDoor,nearbyLift,walk,room,plans,names,dirs,opening,stairs,lower,elevation,type Pos} from '../../../packages/game/src/manor'
+import {skyline} from './finishes'
 import {buildMansion} from './mansion'
 type View=ReturnType<typeof publicState>
 let mapOpen=false,paused=false
@@ -143,10 +144,10 @@ function renderHud(){
  hud.innerHTML=`<div class="oakbar"><div class="agent-badge"><span class="game-face" data-hero="${me.cursed?-1:OUTFITS.indexOf(me.outfit)}"></span><div><small>${me.caught?'CAUGHT':me.cursed?'KROTHAR':'SURVIVOR'}</small><strong>${escape(me.name)}</strong></div></div><div class="location"><small>GRAND OAKWOOD MANOR</small><span id="place"></span></div><div class="clockbox"><small>TIME LEFT</small><b id="clock"></b></div><button id="map">${symbol("M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2ZM9 3v16M15 5v16")} Map <kbd>V</kbd></button><button id="menu">${symbol("M3 6h18M3 12h18M3 18h18")} Menu <kbd>Esc</kbd></button></div>
  <div class="hunt-status"><span class="status-flare"></span><span id="goal"></span></div>
  <aside class="crew-hud" aria-label="Players"><small>YOUR ROOM</small>${view!.players.map(p=>`<div class="crew-chip ${p.caught?'caught':p.cursed?'beast':''}" data-player="${p.id}"><span class="game-face" data-hero="${p.cursed?-1:OUTFITS.indexOf(p.outfit)}"></span><span>${escape(p.name)}</span><b>${p.caught?'Caught':p.cursed?'Beast':'Alive'}</b></div>`).join('')}</aside>
- <div class="oakfoot"><span id="hint"></span><span class="control-note"><kbd>W A S D</kbd> Move <i>·</i> Drag to look</span></div>
+ <div class="oakfoot"><span id="hint"></span><span class="control-note"><kbd>W A S D</kbd> Run <i>·</i> <kbd>Shift</kbd> Walk <i>·</i> Drag to look</span></div>
  <div class="touch-controls"><button data-key="w">▲</button><div><button data-key="a">◀</button><button data-key="s">▼</button><button data-key="d">▶</button></div><div><button data-action="up">E ↑</button><button data-action="down">Q ↓</button><button data-action="break">F ✕</button></div></div>
  ${paused||mapOpen?`<div class="game-modal"><div class="modal-card pause-card" role="dialog" aria-modal="true" aria-label="${mapOpen?'Manor map':'Game menu'}"><div class="modal-top"><span>${mapOpen?'EXPLORE THE ESTATE':'GAME SETTINGS'}</span><button id="back" aria-label="Resume game">Resume ↗</button></div>
- ${mapOpen?`<h2>Grand Oakwood Manor</h2><p>Plan your route. Keep moving to stay safe.</p><div class="floor-tabs">${levels.map((l,i)=>`<button class="setting-toggle" data-level="${i}" aria-pressed="${mapped===i}">${l}</button>`).join('')}</div><div id="plan"></div><div class="map-legend"><span><i class="you"></i>You</span><span><i class="lift"></i>Lift</span><span><i class="stair"></i>Stairs</span><span><i class="door"></i>Breakable door</span></div><p class="map-help">Walk onto stairs to climb. <kbd>E</kbd> Lift up · <kbd>Q</kbd> Lift down · <kbd>F</kbd> Break door</p>`:`<h2>Game menu</h2><p>Room <strong>${escape(code)}</strong> · The round keeps running.</p><div class="pause-links"><button id="sound"><small>AUDIO</small>Sound ${soundEnabled()?'on':'off'}</button><button id="light"><small>ATMOSPHERE</small>${lightMode==='day'?'Daylight':'Night'}</button><button id="photo"><small>CAPTURE</small>Save photo</button><button id="fov"><small>CAMERA</small>Field of view ${scene?.fov()}°</button></div><div class="howto"><h3>How to play</h3><p>Move with WASD and drag to look. Use stairs or lifts to change floors. The beast catches survivors by getting close.</p></div>`}
+ ${mapOpen?`<h2>Grand Oakwood Manor</h2><p>Plan your route. Keep moving to stay safe.</p><div class="floor-tabs">${levels.map((l,i)=>`<button class="setting-toggle" data-level="${i}" aria-pressed="${mapped===i}">${l}</button>`).join('')}</div><div id="plan"></div><div class="map-legend"><span><i class="you"></i>You</span><span><i class="lift"></i>Lift</span><span><i class="stair"></i>Stairs</span><span><i class="door"></i>Breakable door</span></div><p class="map-help">Walk onto stairs to climb. <kbd>E</kbd> Lift up · <kbd>Q</kbd> Lift down · <kbd>F</kbd> Break door</p>`:`<h2>Game menu</h2><p>Room <strong>${escape(code)}</strong> · The round keeps running.</p><div class="pause-links"><button id="sound"><small>AUDIO</small>Sound ${soundEnabled()?'on':'off'}</button><button id="light"><small>ATMOSPHERE</small>${lightMode==='day'?'Daylight':'Night'}</button><button id="photo"><small>CAPTURE</small>Save photo</button><button id="fov"><small>CAMERA</small>Field of view ${scene?.fov()}°</button></div><div class="howto"><h3>How to play</h3><p>Run with WASD. Hold Shift to walk. Drag to look. Use stairs or lifts to change floors. The beast catches survivors by getting close.</p></div>`}
  <button id="quit" class="pause-leave">Leave game <span>↗</span></button></div></div>`:''}`
  hud.querySelectorAll<HTMLElement>('[data-hero]').forEach(el=>Object.assign(el.style,el.dataset.hero==='-1'?monsterPortrait:portrait(Number(el.dataset.hero))))
  hud.querySelectorAll<HTMLButtonElement>('[data-action]').forEach(el=>el.onclick=()=>action(el.dataset.action!))
@@ -165,7 +166,7 @@ function updateHud(p:Pos){
  const me=self()!,t=elapsed(),left=Math.max(0,Math.ceil(120-t/1000))
  const write=(id:string,value:string)=>{const e=document.getElementById(id);if(e&&e.textContent!==value)e.textContent=value}
  write('place',names[room(p)]+' · '+levels[p.floor])
- write('hint',me.caught?'Press Esc to leave the game':me.ride?'Lift moving…':nearbyLift(p)?[p.floor<2?'E · Go up':'',p.floor>0?'Q · Go down':''].filter(Boolean).join('   /   '):nearbyDoor(p,view!.broken)>=0?'F · Smash door':'Walk onto stairs to climb')
+ write('hint',me.caught?'Press Esc to leave the game':me.ride?'Lift moving…':nearbyLift(p)?[p.floor<2?'E · Go up':'',p.floor>0?'Q · Go down':''].filter(Boolean).join('   /   '):nearbyDoor(p,view!.broken)>=0?'F · Smash door':stairs(room(p))?'Keep moving to climb or go down':'Walk onto stairs to climb')
  write('clock',Math.floor(left/60)+':'+String(left%60).padStart(2,'0'))
  write('goal',me.caught?'You were caught':t<8000?'Beast released in '+Math.ceil(8-t/1000)+'s':(me.cursed?'Catch the survivors':'Avoid the beast')+' · '+view!.players.filter(q=>!q.cursed&&!q.caught).length+' left')
  if(mapOpen)for(const i of view!.broken)document.querySelector('[data-door="'+i+'"]')?.remove()
@@ -194,7 +195,11 @@ function makeScene(container:HTMLElement){
   const world=new THREE.Scene();world.background=new THREE.Color(0x81949a);world.fog=new THREE.FogExp2(0x81949a,.003);
   const camera=new THREE.PerspectiveCamera(75,1,.1,200);
   const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
-  renderer.setPixelRatio(Math.min(devicePixelRatio,1.25));renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.2;renderer.shadowMap.enabled=false;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+  const maxScale=Math.min(devicePixelRatio,1.25)
+  let frameCost=18,sinceResize=0
+  renderer.setPixelRatio(Math.min(1,maxScale));renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.2;renderer.shadowMap.enabled=true
+  renderer.shadowMap.type=THREE.PCFSoftShadowMap
+  renderer.shadowMap.autoUpdate=false
   renderer.domElement.style.touchAction='none';renderer.domElement.style.cursor='grab';container.append(renderer.domElement);
   let yaw=0,pitch=0,dragging=false,pointerX=0,pointerY=0,stepDistance=0;
   const down=(event:PointerEvent)=>{if(event.button!==0&&event.pointerType==='mouse')return;dragging=true;pointerX=event.clientX;pointerY=event.clientY;renderer.domElement.setPointerCapture(event.pointerId);renderer.domElement.style.cursor='grabbing';};
@@ -205,16 +210,26 @@ function makeScene(container:HTMLElement){
   renderer.domElement.addEventListener('pointerup',up)
   renderer.domElement.addEventListener('pointercancel',up)
   yaw=self()?.cursed?Math.PI:0
-  const setFloor=buildMansion(world)
+  const setFloor=buildMansion(world),sky=skyline(world)
   const ambient=new THREE.HemisphereLight(0xffeedb,0x8295ab,1.45)
-  const sun=new THREE.DirectionalLight(0xffdfbc,1.75);sun.position.set(-9,20,8)
+  const sun=new THREE.DirectionalLight(0xffdfbc,1.75);sun.position.set(12,40,36)
+  sun.target.position.set(31,0,21);world.add(sun.target)
+  sun.castShadow=true
+  sun.shadow.mapSize.set(1536,1536)
+  Object.assign(sun.shadow.camera,{left:-41,right:41,bottom:-37,top:37,near:1,far:91})
+  sun.shadow.camera.updateProjectionMatrix()
+  sun.shadow.bias=-.00028;sun.shadow.normalBias=.042
+  let shadowFloor=-1
   const lantern=new THREE.PointLight(0xffc079,19,13)
   world.add(ambient,sun,lantern)
   function setLighting(mode:string){
     const night=mode==='night'
+    sky(night)
     world.background=new THREE.Color(night?0x101e31:0x9ebace)
-    world.fog=new THREE.FogExp2(night?0x101e31:0x897964,night?.051:.021)
-    ambient.intensity=night?.46:1.4;sun.intensity=night?.28:1.85
+    world.fog=new THREE.FogExp2(night?0x122138:0x9b9791,night?.044:.024)
+    ambient.intensity=night?.61:1.55;sun.intensity=night?.79:2.12
+    ambient.color.set(night?0x8ba5d3:0xfff2e1);sun.color.set(night?0x9db6fc:0xffe5c3)
+    lantern.intensity=night?15:10
   }
   setLighting(lightMode)
   const meshes=new Map<string,THREE.Group>()
@@ -260,7 +275,15 @@ function makeScene(container:HTMLElement){
     return (p.ride.to-p.floor)*height*t*t*(3-2*t)
   }
   function frame(now:number){
-    const dt=Math.min(.05,(now-previous)/1000);previous=now
+    const duration=now-previous
+    const dt=THREE.MathUtils.clamp(duration/1000,0,.12);previous=now
+    if(duration>0&&duration<600)frameCost+=.105*(duration-frameCost)
+    if(now-sinceResize>1800){
+     const ratio=renderer.getPixelRatio()
+     const next=THREE.MathUtils.clamp(ratio+(frameCost>35?-.17:frameCost<18?.08:0),.65,maxScale)
+     if(Math.abs(next-ratio)>.01)renderer.setPixelRatio(next)
+     sinceResize=now
+    }
     const p=predictedPosition,me=self()
     if(!p||!me||!view)return
     if(!released&&elapsed()>8000){released=true;playSound('beast')}
@@ -272,12 +295,12 @@ function makeScene(container:HTMLElement){
     const down=(a:string,b:string)=>Number(keys.has(a)||keys.has(b))
     const u=down('d','arrowright')-down('a','arrowleft'),v=down('s','arrowdown')-down('w','arrowup')
     if(!paused&&!mapOpen&&!me.caught&&!me.ride&&(!me.cursed||elapsed()>8000)&&(u||v)){
-      const d=dt*(stairs(room(p))?3.1:me.cursed?6:5)/Math.hypot(u,v)
+      const d=dt*(keys.has('shift')?(me.cursed?1.95:1.55):stairs(room(p))?3.1:me.cursed?6:5)/Math.hypot(u,v)
       const x=p.x+d*(u*Math.cos(yaw)+v*Math.sin(yaw)),z=p.z+d*(v*Math.cos(yaw)-u*Math.sin(yaw))
       const q=walk(p,x,z,view.broken)??walk(p,p.x,z,view.broken)??walk(p,x,p.z,view.broken)
       if(q){
         stepDistance+=Math.hypot(q.x-p.x,q.z-p.z)
-        if(stepDistance>(stairs(room(q))?.32:.82)){stepDistance=0;playSound(stairs(room(q))?'stairs':'step')}
+        if(stepDistance>(stairs(room(q))?.32:keys.has('shift')?.69:me.cursed?1.23:1.17)){stepDistance=0;playSound(stairs(room(q))?'stairs':'step')}
         Object.assign(p,q)
       }
       if(now-lastMove>140)sendMove()
@@ -298,13 +321,22 @@ function makeScene(container:HTMLElement){
       if(dist>.001){
        mesh.position.x+=dx*pace/dist;mesh.position.z+=dz*pace/dist
       }
-      mesh.position.y=THREE.MathUtils.damp(mesh.position.y,elevation(other)+rideHeight(other),12,dt)
-      movement.get(other.id)?.(dt,other.ride?0:speed||pace/Math.max(dt,.001))
+      // Match the elevation to the interpolated position on the stairs. Following
+      // the latest packet height here made runners float ahead of the treads.
+      const ground={floor:other.floor,x:mesh.position.x,z:mesh.position.z}
+      const y=stairs(room(ground))?elevation(ground):elevation(other)
+      mesh.position.y=THREE.MathUtils.damp(mesh.position.y,y+rideHeight(other),22,dt)
+      movement.get(other.id)?.(dt,other.ride||dist>3?0:Math.min(other.cursed?6:5,pace/Math.max(dt,.001)))
     }
     const dy=rideHeight(me)
-    setFloor(p.floor,view.broken,me.ride?p.x:undefined,dy)
+
+    if(shadowFloor!==p.floor){
+     renderer.shadowMap.needsUpdate=true
+     shadowFloor=p.floor
+    }
     camera.position.set(p.x,elevation(p)+dy+(me.cursed?2.38:1.67),p.z)
     camera.rotation.set(pitch,yaw,0,'YXZ')
+    setFloor(p.floor,view.broken,camera,me.ride?p.x:undefined,dy)
     lantern.position.copy(camera.position);updateHud(p)
     renderer.render(world,camera)
   }
@@ -314,8 +346,8 @@ function makeScene(container:HTMLElement){
   return {update,setLighting,fov:()=>camera.fov,cycleFov(){camera.fov=camera.fov===85?65:camera.fov+10;camera.updateProjectionMatrix()},
     capture(){renderer.render(world,camera);return new Promise<Blob|null>(resolve=>renderer.domElement.toBlob(resolve,'image/jpeg',.9))},
     destroy(){observer.disconnect();renderer.setAnimationLoop(null)
-      world.traverse(o=>{if(o instanceof THREE.InstancedMesh)o.dispose();if(o instanceof THREE.Mesh){o.geometry.dispose();o.material.map?.dispose();o.material.dispose()}})
-      renderer.dispose();container.remove()
+      world.traverse(o=>{if(o instanceof THREE.InstancedMesh)o.dispose();if(o instanceof THREE.Mesh){o.geometry.dispose();o.material.map?.dispose();o.material.roughnessMap?.dispose();o.material.dispose()}})
+      sun.shadow.dispose();renderer.dispose();container.remove()
     }}
 }
 document.addEventListener('keydown',e=>{

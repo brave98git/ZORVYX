@@ -39,8 +39,8 @@ function Showcase({chart,enter,playerName,light,setLight}:Props){
  useEffect(()=>{const io=new IntersectionObserver(([e])=>{if(e.isIntersecting){io.disconnect();try{ready(previews())}catch{}}},{rootMargin:'350px'});io.observe(arm.current!);return ()=>io.disconnect()},[])
  useEffect(()=>{if(modal)dialog.current?.showModal();else dialog.current?.close()},[modal])
  const inspect=(i:number)=>{change(i);open('viewer')}
- const [running,setRunning]=useState(false)
- const controls=<div className="switches"><button aria-pressed={turn} onClick={()=>spin(!turn)}><Icon name="spin"/>Turntable</button><button aria-pressed={wire} onClick={()=>mesh(!wire)}><Icon/>Wireframe</button>{(modal!=='viewer'||id<=8)&&<button aria-pressed={running} onClick={()=>setRunning(!running)}>{running?'Stop run':'Run'}</button>}</div>
+ const [running,setRunning]=useState(0)
+ const controls=<div className="switches"><button aria-pressed={turn} onClick={()=>spin(!turn)}><Icon name="spin"/>Turntable</button><button aria-pressed={wire} onClick={()=>mesh(!wire)}><Icon/>Wireframe</button>{(modal!=='viewer'||id<=8)&&<><button aria-pressed={running===1.6} onClick={()=>setRunning(running===1.6?0:1.6)}>Walk</button><button aria-pressed={running===3.8} onClick={()=>setRunning(running===3.8?0:3.8)}>Run</button></>}</div>
  const dims=<div className="dimensions">{['3.85','2.90','4.20'].map((n,i)=><div key={n}><span>{['HEIGHT','WIDTH','LENGTH'][i]}</span>{n}<em>m</em></div>)}</div>
  const save=(i:number)=><button className="outline" onClick={()=>download(i,looks[i-1])}><Icon name="save"/>Export .GLB</button>
  return <MotionConfig reducedMotion="user"><div id="top" className="zx" onPointerMove={e=>{const el=(e.target as HTMLElement).closest<HTMLElement>('.tile');if(el){const r=el.getBoundingClientRect();el.style.setProperty('--x',e.clientX-r.x+'px');el.style.setProperty('--y',e.clientY-r.y+'px')}}}>
@@ -65,7 +65,7 @@ function Showcase({chart,enter,playerName,light,setLight}:Props){
  <button className="launch" onClick={()=>enter('create')}>Create a room</button><div className="flex gap-3"><input id="room-code" placeholder="Room code" maxLength={6} aria-label="Room code"/><button className="outline" onClick={()=>enter('join')}>Join</button></div></>:modal&&<>
  <small>{modal==='custom'?'CUSTOMISE HERO':'3D STUDIO'}</small>
  <select aria-label="Choose a model" value={id} onChange={e=>change(+e.target.value)}>{catalog.map((v,i)=>modal!=='custom'||(i>0&&i<9)?<option key={v} value={i}>{v}</option>:null)}</select>
- <Viewer id={id} look={looks[id-1]} rotate={modal!=='custom'&&turn} wire={modal!=='custom'&&wire} running={modal==='viewer'&&running}/>
+ <Viewer id={id} look={looks[id-1]} rotate={modal!=='custom'&&turn} wire={modal!=='custom'&&wire} running={modal==='viewer'?running:0}/>
  {modal==='custom'?<>{Object.entries(options).map(([k,values],i)=><label key={k}>{k}<select aria-label={k} value={looks[id-1][i]} onChange={e=>setLooks(looks.map((l,n)=>n===id-1?l.map((v,j)=>j===i?+e.target.value:v):l))}>{values.map((v,j)=><option value={j} key={v}>{v}</option>)}</select></label>)}<button className="launch" onClick={()=>{pick(id-1);open('play')}}>Play as {catalog[id]}</button></>:controls}
  {save(id)}</>}
  </div></dialog>

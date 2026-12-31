@@ -40,7 +40,8 @@ export function clear(p:Pos,broken?:number[]){
  if(c==='.'||!Number.isFinite(u+v))return false
  if(broken&&doors.some((d,i)=>!broken.includes(i)&&d.floor===p.floor&&Math.abs(p.x-d.x)<(d.x%7===0?.35:1.55)&&Math.abs(p.z-d.z)<(d.z%7===0?.35:1.55)))return false
  if(stairs(c))return Math.abs(u-(c==='^'?bend(p.x,v/7+.5):0))<1.72
- if(c==='C'&&Math.hypot(u-2,v-2)<.55)return false
+ if('CV'.includes(c)&&Math.hypot(u-2,v-2)<(c==='C'&&x===1&&z===0?1.29:.55))return false
+ if(c==='C'&&x%2===0&&Math.abs(u)<1.22&&Math.abs(v)>2.31&&tile(p.floor,x,z+Math.sign(v))==='.')return false
  if((c==='O'||c==='Q')&&Math.hypot(u+2,v+2)<1.24)return false
  if(furniture.includes(c)&&u>1.22&&u<3.26&&Math.abs(v+1.92)<1.55)return false
  for(const [dx,dz] of dirs){
