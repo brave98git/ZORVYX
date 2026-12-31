@@ -63,3 +63,46 @@ test('old map rooms ask players to make a new room',async()=>{
   assert.equal(response.status,400);
   assert.match(response.data.error,/old map/);
 });
+
+test('idle polls, compact movement, conflicts and timed round end',async()=>{
+  const people=[(await request('/api/rooms','POST',{name:'Ada'})).data]
+  const {code,token}=people[0]
+  for(let i=0;i<4;i++)people.push((await request('/api/rooms/join','POST',{code,name:'Jo'+i})).data)
+  const start=(await request('/api/action','POST',{code,action:{kind:'start'}},token)).data
+  const row=db.rows.get(code)
+  const age=ms=>{
+    const s=JSON.parse(row.state)
+    s.tick=s.startedAt=Date.now()-ms
+    row.state=JSON.stringify(s)
+  }
+  age(500)
+  const poll=()=>request('/api/room?code='+code,'GET',undefined,token)
+  await poll()
+  assert.equal(row.revision,start.revision)
+  const movers=start.players.map((p,i)=>({...p,auth:people[i].token})).filter(p=>!p.cursed).slice(0,2)
+  const move=async p=>{
+    const r=await worker.fetch(new Request('https://example.test/api/action',{
+      method:'POST',headers:{authorization:'Bearer '+p.auth},
+      body:JSON.stringify({code,compact:1,action:{kind:'move',x:p.x+.05,z:p.z}})
+    }),{DB:db})
+    assert.equal(r.status,200)
+    const timing=JSON.parse(r.headers.get('X-Move-Timing'))
+    for(const k of ['workerMs','readMs','writeMs','retries','retryMs'])assert.ok(timing[k]>=0)
+    return {timing,data:await r.json()}
+  }
+  const results=await Promise.all(movers.map(move))
+  assert.equal(results.reduce((n,r)=>n+r.timing.retries,0),1)
+  const latest=results.sort((a,b)=>b.data.revision-a.data.revision)[0].data
+  const full=(await poll()).data
+  assert.equal(latest.compact,1)
+  assert.deepEqual(latest.players,full.players.map(p=>[p.id,p.x,p.z,p.floor,p.caught,p.ride??null]))
+  for(const p of movers)assert.equal(full.players.find(q=>q.id===p.id).x,p.x+.05)
+  const bytes=data=>Buffer.byteLength(JSON.stringify(data))
+  console.log('Five players, full / compact bytes',bytes(full),bytes(latest))
+  assert.ok(bytes(latest)<bytes(full))
+  age(121000)
+  const before=row.revision
+  const ended=await Promise.all([poll(),poll()])
+  assert.equal(row.revision,before+1)
+  assert.ok(ended.every(r=>r.data.phase==='ended'&&r.data.revision===before+1))
+})

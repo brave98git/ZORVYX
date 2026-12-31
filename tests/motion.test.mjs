@@ -42,3 +42,19 @@ test('garden furniture leaves routes clear but blocks walking through solid prop
  assert.equal(open(10.5,3.5),true)
  assert.equal(open(26.5,12.5,1),false)
 })
+
+test('remote movement converges smoothly and compact replies preserve looks by ID',async()=>{
+  const {remoteStep,unpackMove}=await import('../apps/client/src/movement.ts')
+  let distance=1
+  for(let i=0;i<30;i++){
+    const step=remoteStep(distance,1/60,5)
+    assert.ok(step>0&&step<distance)
+    distance-=step
+  }
+  assert.ok(distance<.01)
+  assert.equal(remoteStep(4,1/60,5),4)
+  const current={players:[{id:'a'},{id:'b',look:[2],ride:{to:1,end:2}}]}
+  const next=unpackMove({compact:1,players:[['b',2,3,1,true,null]]},current)
+  assert.deepEqual(next.players,[{id:'b',look:[2],x:2,z:3,floor:1,caught:true,ride:undefined}])
+  assert.ok(current.players[1].ride)
+})

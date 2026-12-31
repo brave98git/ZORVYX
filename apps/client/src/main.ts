@@ -1,3 +1,4 @@
+import {remoteStep,unpackMove} from './movement'
 import {gait} from './rig'
 import * as THREE from 'three';
 import {FACES,OUTFITS,SUIT_COLORS,type Face,type SuitColor,type publicState} from '../../../packages/game/src/index'
@@ -23,7 +24,7 @@ const savedSuitColor=sessionStorage.getItem('zorvyx-suit') as SuitColor;
 const selectedFace:Face=FACES.includes(savedFace)?savedFace:'smile';
 const selectedSuitColor:SuitColor=SUIT_COLORS.includes(savedSuitColor)?savedSuitColor:'sunny';
 let lightMode: 'day' | 'night' = localStorage.getItem('zorvyx-light') === 'night' ? 'night' : 'day';
-let busy=false,lastMove=0,moveBusy=false,moveQueued=false,reconcileOnNext=false,lastPhase='';
+let busy=false,lastMove=-Infinity,moveBusy=false,moveQueued=false,reconcileOnNext=false,lastPhase='';
 let confirmedPosition:{x:number;z:number;floor:number}|null=null;
 let predictedPosition:{x:number;z:number;floor:number}|null=null;
 const keys=new Set<string>();
@@ -36,8 +37,20 @@ function toast(message:string){document.querySelector('.toast')?.remove();const 
 function setLightMode(mode:'day'|'night'){lightMode=mode;localStorage.setItem('zorvyx-light',mode);scene?.setLighting(mode);document.querySelectorAll('[data-light]').forEach(node=>{const selected=(node as HTMLElement).dataset.light===mode;node.classList.toggle('selected',selected);node.setAttribute('aria-pressed',String(selected));});}
 function togglePause(){if(view?.phase!=='active')return;paused=!paused;keys.clear();if(paused){sendMove();mapOpen=false;}playSound('click');renderHud();}
 async function api(path:string,method='GET',payload?:unknown){
+  const timing = (payload as {action?:{kind?:string}}|undefined)?.action?.kind === 'move' && sessionStorage.getItem('zorvyxTiming') === '1'
+  const start = performance.now()
   const response=await fetch(path,{method,headers:{'content-type':'application/json',...(token?{authorization:`Bearer ${token}`}:{})},body:payload?JSON.stringify(payload):undefined});
-  const data=await response.json();if(!response.ok)throw new Error(data.error??'Please try again');return data;
+  const data=await response.json();
+  if(timing){
+    const totalMs = Math.round(performance.now()-start)
+    const raw = response.headers.get('X-Move-Timing')
+    try {
+      const server = raw ? JSON.parse(raw) : null
+      console.info('[movement]', {status:response.status,totalMs,...server,
+        networkAndBrowserEstimateMs:server ? totalMs-server.workerMs : null})
+    } catch { console.info('[movement]', {totalMs,status:response.status}) }
+  }
+  if(!response.ok)throw new Error(data.error??'Please try again');return data;
 }
 
 function acceptState(next:View){
@@ -75,7 +88,9 @@ function sendMove(){
   if(confirmedPosition&&confirmedPosition.floor===me.floor&&Math.hypot(me.x-confirmedPosition.x,me.z-confirmedPosition.z)<.03)return;
   const moveCode=code,moveToken=token,moveFloor=confirmedPosition?.floor,x=me.x,z=me.z;
   lastMove=performance.now();moveBusy=true;
-  void api('/api/action','POST',{code,action:{kind:'move',x,z}}).then((next:View)=>{
+  void api('/api/action','POST',{code,compact:1,action:{kind:'move',x,z}}).then(packet=>{
+    if(code!==moveCode||token!==moveToken||view?.phase!=='active'||packet.revision<view.revision)return
+    const next=unpackMove(packet,view)
     if(code===moveCode&&token===moveToken&&view?.phase==='active'){if(next.players.find(player=>player.id===next.selfId)?.floor!==moveFloor)playSound('stairs');acceptState(next);}
   }).catch(()=>{if(code===moveCode&&token===moveToken){reconcileOnNext=true;void poll();}}).finally(()=>{
     moveBusy=false;if(!reconcileOnNext&&moveQueued){moveQueued=false;sendMove();}
@@ -159,7 +174,7 @@ function renderHud(){
  const draw=()=>{hud.querySelector('#plan')!.innerHTML=chart(mapped);hud.querySelectorAll<HTMLElement>('[data-level]').forEach(el=>el.setAttribute('aria-pressed',String(Number(el.dataset.level)===mapped)))}
  if(mapOpen)draw()
  hud.querySelectorAll<HTMLButtonElement>('[data-level]').forEach(b=>b.onclick=()=>{mapped=Number(b.dataset.level);draw()})
- hud.querySelectorAll<HTMLButtonElement>('[data-key]').forEach(b=>{b.onpointerdown=()=>keys.add(b.dataset.key!);b.onpointerup=b.onpointerleave=b.onpointercancel=()=>keys.delete(b.dataset.key!)})
+ hud.querySelectorAll<HTMLButtonElement>('[data-key]').forEach(b=>{b.onpointerdown=()=>keys.add(b.dataset.key!);b.onpointerup=b.onpointerleave=b.onpointercancel=()=>{if(keys.delete(b.dataset.key!))sendMove()}})
 }
 function toggleMap(){playSound('click');mapped=predictedPosition?.floor??0;mapOpen=!mapOpen;paused=false;keys.clear();renderHud()}
 function updateHud(p:Pos){
@@ -303,7 +318,7 @@ function makeScene(container:HTMLElement){
         if(stepDistance>(stairs(room(q))?.32:keys.has('shift')?.69:me.cursed?1.23:1.17)){stepDistance=0;playSound(stairs(room(q))?'stairs':'step')}
         Object.assign(p,q)
       }
-      if(now-lastMove>140)sendMove()
+      if(now-lastMove>180)sendMove()
     }
     for(const other of view.players){
       const mesh=meshes.get(other.id);if(!mesh)continue
@@ -317,7 +332,7 @@ function makeScene(container:HTMLElement){
       }
       const sample=samples.get(other.id)!
       const speed=Date.now()+offset-sample.time<430?sample.speed:0
-      const pace=dist>3?dist:Math.min(dist,dt*Math.max(speed,dist*4.4))
+      const pace=remoteStep(dist,dt,speed)
       if(dist>.001){
        mesh.position.x+=dx*pace/dist;mesh.position.z+=dz*pace/dist
       }
@@ -362,6 +377,11 @@ document.addEventListener('keydown',e=>{
 })
 window.addEventListener('blur',()=>{keys.clear();sendMove()})
 document.addEventListener('keyup',event=>{const key=event.key.toLowerCase();keys.delete(key);if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(key))sendMove();});
-async function poll(){if(code&&token){const pollingCode=code,pollingToken=token;try{const next=await api(`/api/room?code=${encodeURIComponent(code)}`) as View;if(code===pollingCode&&token===pollingToken)acceptState(next);}catch(error){if(code!==pollingCode||token!==pollingToken)return;const message=(error as Error).message;if(message.includes('old game')||message.includes('old map')||message.includes('Session')){leave();toast('Please make a new room for the mansion game.');}else if(!view)toast(message);}}}
-poll();setInterval(()=>{if(view?.phase!=='ended')void poll()},350);render();
+let polling=false
+async function poll(){
+ if(polling||!code||!token)return
+ polling=true
+ try {const pollingCode=code,pollingToken=token;try{const next=await api(`/api/room?code=${encodeURIComponent(code)}`) as View;if(code===pollingCode&&token===pollingToken)acceptState(next);}catch(error){if(code!==pollingCode||token!==pollingToken)return;const message=(error as Error).message;if(message.includes('old game')||message.includes('old map')||message.includes('Session')){leave();toast('Please make a new room for the mansion game.');}else if(!view)toast(message);}} finally { polling=false }
+}
+poll();setInterval(()=>{if(view?.phase!=='ended' && !(view?.phase==='active' && !reconcileOnNext && performance.now()-lastMove<350))void poll()},350);render();
 
