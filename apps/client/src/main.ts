@@ -124,23 +124,29 @@ function cardButton(card:Card,context:'hand'|'pile'|'trade'){
   return `<button class="picture-card ${selected?'selected':''}" ${attribute}="${card.id}" title="${escape(cardName(card))}, piece ${card.piece+1}"><span class="picture-card-art" style="${cardArt(card)}"></span><span class="picture-card-info"><b>${escape(cardName(card))}</b><small>Piece ${card.piece+1}/4</small></span></button>`;
 }
 function renderHome(){
-  app.innerHTML=`<div class="shell home-shell">
-    <header class="site-header"><div class="brand"><span class="brand-mark">Z</span><span>PROJECT <b>ZORVYX</b></span></div><span class="header-status">THE MANSION / LIVE MULTIPLAYER</span></header>
-    <main class="hero home-hero">
-      <section class="hero-copy">
-        <div class="eyebrow">A FIRST PERSON PICTURE HUNT</div>
-        <h1>EVERY ROOM<br><em>HOLDS A CLUE.</em></h1>
-        <p>Explore a two floor mansion with friends. Pick up picture cards, trade the pieces you do not need, then find the room with your finished painting.</p>
-        <figure class="game-preview"><img src="/game-preview.jpg" alt="Preview of the mansion layout" width="1264" height="712"><figcaption><span>THE MANSION</span><b>10 ROOMS · 2 FLOORS</b></figcaption></figure>
-        <div class="home-instructions"><div><span>01</span><b>SEARCH</b><p>Follow the map to rooms with cards.</p></div><div><span>02</span><b>COLLECT & TRADE</b><p>Make four pieces of your picture.</p></div><div><span>03</span><b>FIND THE ROOM</b><p>Claim the painting that matches.</p></div></div>
-        <div class="home-controls">WASD to walk <i>·</i> Drag mouse to look <i>·</i> Esc for menu</div>
+  app.innerHTML=`<div class="shell home-shell horror-home-shell">
+    <header class="site-header home-nav"><div class="brand"><span class="brand-mark">Z</span><span>PROJECT <b>ZORVYX</b></span></div><nav aria-label="Main navigation"><a href="#how-it-works">HOW IT WORKS</a><a href="#survive">SURVIVE THE NIGHT</a></nav><span class="header-status"><i></i>LIVE / MULTIPLAYER</span></header>
+    <main class="horror-home">
+      <section class="horror-hero">
+        <div class="hero-copy horror-copy">
+          <div class="eyebrow"><span class="line"></span>ASYMMETRIC HORROR / 5–12 PLAYERS</div>
+          <h1>ONE OF YOU<br><em>IS CURSED.</em></h1>
+          <p class="hero-lede">A beast is inside the mansion. One player is chosen in secret. The rest must move, hide, and keep each other alive until the doors unlock.</p>
+          <div class="hero-actions"><a class="primary hero-cta" href="#play">ENTER THE MANSION <span>↗</span></a><span class="hero-note"><b>NO INSTALL</b><br>Play in your browser</span></div>
+          <div class="threat-line"><span class="pulse-dot"></span><span>THE CURSE IS RANDOMISED EVERY ROUND</span><span class="line-fill"></span></div>
+        </div>
+        <div class="hero-visual">
+          <div class="visual-bezel"><div class="visual-core"><figure class="game-preview"><img src="/game-preview.jpg" alt="Dark mansion interior preview" width="1264" height="712"><figcaption><span>THE MANSION / 02:17 AM</span><b>FLOOR 01 · SIGNAL LOST</b></figcaption></figure><div class="visual-readout"><span>BEAST STATUS</span><strong>UNKNOWN</strong><i></i></div></div></div>
+          <div class="orbit orbit-a"></div><div class="orbit orbit-b"></div>
+        </div>
       </section>
-      <section class="access-card"><div class="card-top"><span>YOUR ENTRY PASS</span><span>● GAME LIVE</span></div><h2>Start playing</h2><p>Enter your name, make a room, and share its code. You can add computer players to practise.</p>
+      <section class="bento-strip" id="how-it-works"><article class="bento-card bento-wide"><span class="bento-index">01 / FIND THE CLUES</span><h2>Every room remembers.</h2><p>Search the mansion for evidence, keys, and the route to safety. Keep moving when the lights go out.</p><span class="bento-mark">◌</span></article><article class="bento-card"><span class="bento-index">02 / TRUST NO ONE</span><h2>Someone is changing.</h2><p>Read the room. The cursed player looks like everyone else.</p><span class="bento-mark">◒</span></article><article class="bento-card"><span class="bento-index">03 / GET OUT</span><h2>Survive together.</h2><p>Reach the exit before the beast reaches you.</p><span class="bento-mark">↗</span></article></section>
+      <section class="play-zone" id="play"><div class="play-heading"><div class="eyebrow">MAKE A ROOM / JOIN A CREW</div><h2>READY TO RUN?</h2><p>Choose your lighting, enter a name, and bring your friends into the mansion.</p></div><section class="access-card"><div class="card-top"><span>YOUR ENTRY PASS</span><span><i class="pulse-dot"></i> GAME LIVE</span></div><h3>Start a round</h3><p>Host a room or join one with a six-letter code. Computer players are available for practice.</p>
         <div class="home-preferences"><div><b>LIGHTING</b><div class="segmented"><button data-light="day" aria-pressed="${lightMode==='day'}" class="${lightMode==='day'?'selected':''}">DAY</button><button data-light="night" aria-pressed="${lightMode==='night'}" class="${lightMode==='night'?'selected':''}">NIGHT</button></div></div><div><b>SOUND</b><button id="home-sound" class="setting-toggle">${soundEnabled()?'ON':'OFF'}</button></div></div>
         <label>YOUR NAME<input id="player-name" maxlength="20" placeholder="Enter your name" value="${escape(playerName)}" autocomplete="nickname"></label>
-        <div class="entry-actions"><button id="create" class="primary">CREATE A ROOM</button><div class="divider">OR JOIN A FRIEND</div><div class="join-row"><input id="room-code" maxlength="6" placeholder="6 LETTER CODE" aria-label="Room code"><button id="join" class="secondary">JOIN</button></div></div><small>5 to 12 players · First person view · Free to play</small>
-      </section>
-    </main><footer class="site-footer"><span>PROJECT ZORVYX</span><span>EXPLORE · COLLECT · TRADE</span></footer>
+        <div class="entry-actions"><button id="create" class="primary">CREATE A ROOM <span>↗</span></button><div class="divider">OR JOIN A FRIEND</div><div class="join-row"><input id="room-code" maxlength="6" placeholder="6 LETTER CODE" aria-label="Room code"><button id="join" class="secondary">JOIN <span>↗</span></button></div></div><small>5 to 12 players · First person view · Free to play</small>
+      </section></section>
+    </main><footer class="site-footer"><span>PROJECT ZORVYX / NIGHT SHIFT</span><span id="survive">EXPLORE · HIDE · ESCAPE</span></footer>
   </div>`;
   document.querySelector('#create')?.addEventListener('click',()=>enter('create'));
   document.querySelector('#join')?.addEventListener('click',()=>enter('join'));
