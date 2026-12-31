@@ -1,15 +1,17 @@
+import {gait} from './rig'
 import * as THREE from 'three';
 import {FACES,OUTFITS,SUIT_COLORS,type Face,type SuitColor,type publicState} from '../../../packages/game/src/index'
 import {doors,height,nearbyDoor,nearbyLift,walk,room,plans,names,dirs,opening,stairs,lower,elevation,type Pos} from '../../../packages/game/src/manor'
 import {buildMansion} from './mansion'
 type View=ReturnType<typeof publicState>
 let mapOpen=false,paused=false
-import {mount,portrait,lobbyTheme} from './showcase'
+import {mount,portrait,lobbyTheme,monsterPortrait} from './showcase'
 import css from './style.css';
+import huntCss from './hunt.css'
 import { playSound, setSoundEnabled, soundEnabled } from './audio';
 import {asset} from './catalog'
 
-const style=document.createElement('style');style.textContent=lobbyTheme+css;document.head.append(style);
+const style=document.createElement('style');style.textContent=lobbyTheme+css+huntCss;document.head.append(style);
 const app=document.querySelector<HTMLDivElement>('#app')!;
 let view:View|null=null,scene:ReturnType<typeof makeScene>|null=null;
 let code=sessionStorage.getItem('zorvyx-code')??'',token=sessionStorage.getItem('zorvyx-token')??'',playerName=sessionStorage.getItem('zorvyx-name')??'';
@@ -46,8 +48,16 @@ function acceptState(next:View){
  if(!predictedPosition||!confirmedPosition||reconcileOnNext||me.caught||me.ride||self()?.ride)predictedPosition=confirmedPosition&&{...confirmedPosition}
  reconcileOnNext=false
  const prev=view;view=next
+ if(prev?.phase==='active'){
+ if(next.broken.some(i=>!prev.broken.includes(i)&&doors[i].floor===me.floor&&Math.hypot(doors[i].x-me.x,doors[i].z-me.z)<20))playSound('door')
+ const before=prev.players.find(p=>p.id===next.selfId)
+ if(me.ride&&!before?.ride)playSound('lift')
+ if(me.caught&&!before?.caught)playSound('caught')
+ if(next.phase==='ended')playSound('win')
+ }
+
  if(prev?.phase==='ended'&&next.phase==='ended')return
- if(scene&&next.phase==='active'){scene.update(next);if(!prev?.players.find(p=>p.id===next.selfId)?.caught&&me.caught)renderHud();return}
+ if(scene&&next.phase==='active'){scene.update(next);if(prev?.players.length!==next.players.length||prev.players.some((p,i)=>p.caught!==next.players[i]?.caught))renderHud();return}
  if(prev?.phase==='lobby'&&next.phase==='lobby'&&prev.revision===next.revision)return
  render()
 }
@@ -98,7 +108,7 @@ function renderHome(){
 function renderLobby(){
   const state=view!;
   app.innerHTML=`<div class="shell lobby-shell"><header class="site-header"><div class="brand"><span class="brand-mark">Z</span><span><b>ZORVYX</b></span></div><span class="header-status"><i></i>ROOM LOBBY</span><button id="leave" class="text-button">LEAVE ROOM</button></header><main class="lobby"><div class="lobby-head"><div class="lobby-intro"><div class="eyebrow"><span class="line"></span>THE MANSION / PRIVATE ROOM</div><h1>Gather your<br><em>survivors.</em></h1><p>Share this room code, then start the hunt together. One player becomes the beast.</p><div class="lobby-stat-row"><span><b>120</b> seconds</span><span><b>3</b> floors</span><span><b>1</b> beast</span></div></div><button id="copy" class="code-chip"><span>ROOM CODE</span><b>${escape(code)}</b><small>TAP TO COPY</small><i>⧉</i></button></div><div class="lobby-grid"><section class="panel player-panel"><div class="panel-heading"><div><span class="panel-kicker">READY CHECK</span><h2>Your crew</h2></div><strong>${state.players.length} <small>/ 12</small></strong></div><div class="roster">${state.players.map(player=>`<div class="roster-row"><span class="avatar" data-hero="${OUTFITS.indexOf(player.outfit)}"></span><b class="roster-name">${escape(player.name)}</b><small>${player.bot?'COMPUTER':player.id===state.host?'HOST':'PLAYER'}</small><i></i></div>`).join('')}</div><div class="panel-bottom"><p><span class="status-dot"></span>${state.players.length<5?'Add friends or computer players to reach 5':'Everyone is ready'}</p>${state.isHost?'<button id="add-bot" class="secondary">ADD COMPUTER</button><button id="start" class="primary">START HUNT</button>':'<span>Waiting for the host…</span>'}</div></section><section class="panel brief-panel"><div class="panel-heading"><div><span class="panel-kicker">YOUR MISSION</span><h2>The hunt</h2></div><strong>3 <small>FLOORS</small></strong></div><h3>Grand Oakwood Manor</h3>${chart(0)}<p>Run for two minutes. The beast wins by catching everyone. Press V to see the stairs.</p></section></div></main></div>`;
-  document.querySelectorAll<HTMLElement>('[data-hero]').forEach(el=>Object.assign(el.style,portrait(Number(el.dataset.hero))))
+  document.querySelectorAll<HTMLElement>('[data-hero]').forEach(el=>Object.assign(el.style,el.dataset.hero==='-1'?monsterPortrait:portrait(Number(el.dataset.hero))))
   document.querySelector('#leave')?.addEventListener('click',exitGame);document.querySelector('#copy')?.addEventListener('click',copyCode);
   document.querySelector('#add-bot')?.addEventListener('click',()=>action('add-bot'));document.querySelector('#start')?.addEventListener('click',()=>action('start'));
 }
@@ -116,12 +126,12 @@ function chart(f:number){
  const w=opening(f,i,j,dx,dz)
  if(w===7)return ''
  const x=35+35*dx,y=35+35*dz,d=35-5*w
- return [-1,1].map(s=>`<path stroke="#bda887" stroke-width="2" d="M${x+s*35*dz} ${y+s*35*dx}l${-s*d*dz} ${-s*d*dx}"/>`).join('')
+ return [-1,1].map(s=>`<path stroke="#8691a4" stroke-width="2" d="M${x+s*35*dz} ${y+s*35*dx}l${-s*d*dz} ${-s*d*dx}"/>`).join('')
  }).join('')
- return `<g transform="translate(${70*i} ${70*j})"><rect width="70" height="70" fill="${stairs(c)?'#98603a':'CEVG'.includes(c)?'#24463c':c==='J'?'#604663':'#233540'}"/>${lines}${pin}${label?`<text fill="#fff5db" font-size="13" text-anchor="middle" x="35" y="31">${(stairs(c)?(f===lower(c)?'Up':'Down'):names[c]).split(' ').map(t=>`<tspan x="35" dy="14" textLength="${Math.min(64,8*t.length)}" lengthAdjust="spacingAndGlyphs">${t}</tspan>`).join('')}</text>`:''}</g>`
+ return `<g transform="translate(${70*i} ${70*j})"><rect width="70" height="70" fill="${stairs(c)?'#66532c':'CEVG'.includes(c)?'#24463c':c==='J'?'#604663':'#202938'}"/>${lines}${pin}${label?`<text fill="#f1f5fa" font-size="12" text-anchor="middle" x="35" y="22">${(stairs(c)?(f===lower(c)?'Up':'Down'):names[c]).split(' ').map(t=>`<tspan x="35" dy="13" textLength="${Math.min(64,8*t.length)}" lengthAdjust="spacingAndGlyphs">${t}</tspan>`).join('')}</text>`:''}</g>`
  }).join('')).join('')
  const marks=doors.map((d,i)=>d.floor===f&&view?.phase==='active'&&!view.broken.includes(i)?`<circle data-door="${i}" cx="${10*d.x}" cy="${10*d.z}" r="6" fill="#ff6a1a"/>`:'').join('')
- return `<svg viewBox="-2 -2 634 424" aria-label="Oakwood floor plan">${squares}${marks}<circle cx="-50" id="locator" r="9" fill="#ffbe71" stroke="white" stroke-width="3"/></svg>`
+ return `<svg viewBox="-2 -2 634 424" aria-label="Oakwood floor plan">${squares}${marks}<circle cx="-50" id="locator" r="8" fill="white" stroke="#ff6a1a" stroke-width="4"/></svg>`
 }
 const levels=['Ground floor','Upper floor','Attic']
 let mapped=0,offset=0
@@ -129,31 +139,37 @@ function elapsed(){return Date.now()+offset-(view?.startedAt??0)}
 function renderHud(){
  const hud=document.querySelector<HTMLElement>('#hud')!
  const me=self()!
- hud.innerHTML=`<div class="oakbar"><strong>${me.caught?'Caught · watching':me.cursed?'You are the beast':'Survivor'}</strong><span id="place"></span><b id="clock"></b><button id="map">Map [V]</button><button id="menu">Menu [Esc]</button></div>
- <div class="oakfoot"><span id="goal"></span><span id="hint"></span></div>
- <div class="touch-controls"><button data-key="w">▲</button><div><button data-key="a">◀</button><button data-key="s">▼</button><button data-key="d">▶</button></div></div>
- ${paused||mapOpen?`<div class="game-modal"><div class="modal-card pause-card"><button id="back" class="secondary">Resume</button>
- ${mapOpen?`<h2>Oakwood Manor</h2>${levels.map((l,i)=>`<button class="setting-toggle" data-level="${i}">${l}</button>`).join('')}<div id="plan"></div><p>Gold dot = you. Blue arrows = lift (E up, Q down). F breaks orange doors. Walk north to climb and south to go down.</p>`:`<h2>Menu</h2><p>Room ${escape(code)} · The round keeps running.</p><p>Move with WASD. Drag to look. The beast catches players by getting close. Stay safe until time runs out.</p><div class="pause-links"><button id="sound">Sound ${soundEnabled()?'on':'off'}</button><button id="light">${lightMode} lighting</button><button id="photo">Save photo</button><button id="fov">FOV ${scene?.fov()}°</button></div>`}
- <button id="quit" class="pause-leave">Leave game</button></div></div>`:''}`
+ const symbol=(path:string)=>`<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke-width="1.7" stroke-linejoin="round"><path d="${path}"/></svg>`
+ hud.innerHTML=`<div class="oakbar"><div class="agent-badge"><span class="game-face" data-hero="${me.cursed?-1:OUTFITS.indexOf(me.outfit)}"></span><div><small>${me.caught?'CAUGHT':me.cursed?'KROTHAR':'SURVIVOR'}</small><strong>${escape(me.name)}</strong></div></div><div class="location"><small>GRAND OAKWOOD MANOR</small><span id="place"></span></div><div class="clockbox"><small>TIME LEFT</small><b id="clock"></b></div><button id="map">${symbol("M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2ZM9 3v16M15 5v16")} Map <kbd>V</kbd></button><button id="menu">${symbol("M3 6h18M3 12h18M3 18h18")} Menu <kbd>Esc</kbd></button></div>
+ <div class="hunt-status"><span class="status-flare"></span><span id="goal"></span></div>
+ <aside class="crew-hud" aria-label="Players"><small>YOUR ROOM</small>${view!.players.map(p=>`<div class="crew-chip ${p.caught?'caught':p.cursed?'beast':''}" data-player="${p.id}"><span class="game-face" data-hero="${p.cursed?-1:OUTFITS.indexOf(p.outfit)}"></span><span>${escape(p.name)}</span><b>${p.caught?'Caught':p.cursed?'Beast':'Alive'}</b></div>`).join('')}</aside>
+ <div class="oakfoot"><span id="hint"></span><span class="control-note"><kbd>W A S D</kbd> Move <i>·</i> Drag to look</span></div>
+ <div class="touch-controls"><button data-key="w">▲</button><div><button data-key="a">◀</button><button data-key="s">▼</button><button data-key="d">▶</button></div><div><button data-action="up">E ↑</button><button data-action="down">Q ↓</button><button data-action="break">F ✕</button></div></div>
+ ${paused||mapOpen?`<div class="game-modal"><div class="modal-card pause-card" role="dialog" aria-modal="true" aria-label="${mapOpen?'Manor map':'Game menu'}"><div class="modal-top"><span>${mapOpen?'EXPLORE THE ESTATE':'GAME SETTINGS'}</span><button id="back" aria-label="Resume game">Resume ↗</button></div>
+ ${mapOpen?`<h2>Grand Oakwood Manor</h2><p>Plan your route. Keep moving to stay safe.</p><div class="floor-tabs">${levels.map((l,i)=>`<button class="setting-toggle" data-level="${i}" aria-pressed="${mapped===i}">${l}</button>`).join('')}</div><div id="plan"></div><div class="map-legend"><span><i class="you"></i>You</span><span><i class="lift"></i>Lift</span><span><i class="stair"></i>Stairs</span><span><i class="door"></i>Breakable door</span></div><p class="map-help">Walk onto stairs to climb. <kbd>E</kbd> Lift up · <kbd>Q</kbd> Lift down · <kbd>F</kbd> Break door</p>`:`<h2>Game menu</h2><p>Room <strong>${escape(code)}</strong> · The round keeps running.</p><div class="pause-links"><button id="sound"><small>AUDIO</small>Sound ${soundEnabled()?'on':'off'}</button><button id="light"><small>ATMOSPHERE</small>${lightMode==='day'?'Daylight':'Night'}</button><button id="photo"><small>CAPTURE</small>Save photo</button><button id="fov"><small>CAMERA</small>Field of view ${scene?.fov()}°</button></div><div class="howto"><h3>How to play</h3><p>Move with WASD and drag to look. Use stairs or lifts to change floors. The beast catches survivors by getting close.</p></div>`}
+ <button id="quit" class="pause-leave">Leave game <span>↗</span></button></div></div>`:''}`
+ hud.querySelectorAll<HTMLElement>('[data-hero]').forEach(el=>Object.assign(el.style,el.dataset.hero==='-1'?monsterPortrait:portrait(Number(el.dataset.hero))))
+ hud.querySelectorAll<HTMLButtonElement>('[data-action]').forEach(el=>el.onclick=()=>action(el.dataset.action!))
  const bind=(id:string,fn:()=>void)=>hud.querySelector('#'+id)?.addEventListener('click',fn)
  bind('menu',togglePause);bind('map',toggleMap);bind('back',()=>{paused=mapOpen=false;renderHud()});bind('quit',exitGame)
  bind('photo',savePhoto);bind('sound',()=>{setSoundEnabled(!soundEnabled());renderHud()})
  bind('light',()=>{setLightMode(lightMode==='day'?'night':'day');renderHud()})
  bind('fov',()=>{scene?.cycleFov();renderHud()})
- const draw=()=>{hud.querySelector('#plan')!.innerHTML='<p>'+levels[mapped]+'</p>'+chart(mapped)}
+ const draw=()=>{hud.querySelector('#plan')!.innerHTML=chart(mapped);hud.querySelectorAll<HTMLElement>('[data-level]').forEach(el=>el.setAttribute('aria-pressed',String(Number(el.dataset.level)===mapped)))}
  if(mapOpen)draw()
  hud.querySelectorAll<HTMLButtonElement>('[data-level]').forEach(b=>b.onclick=()=>{mapped=Number(b.dataset.level);draw()})
  hud.querySelectorAll<HTMLButtonElement>('[data-key]').forEach(b=>{b.onpointerdown=()=>keys.add(b.dataset.key!);b.onpointerup=b.onpointerleave=b.onpointercancel=()=>keys.delete(b.dataset.key!)})
 }
-function toggleMap(){mapped=predictedPosition?.floor??0;mapOpen=!mapOpen;paused=false;keys.clear();renderHud()}
+function toggleMap(){playSound('click');mapped=predictedPosition?.floor??0;mapOpen=!mapOpen;paused=false;keys.clear();renderHud()}
 function updateHud(p:Pos){
  const me=self()!,t=elapsed(),left=Math.max(0,Math.ceil(120-t/1000))
  const write=(id:string,value:string)=>{const e=document.getElementById(id);if(e&&e.textContent!==value)e.textContent=value}
  write('place',names[room(p)]+' · '+levels[p.floor])
- write('hint',me.ride?'Lift moving…':nearbyLift(p)?[p.floor<2?'E · Go up':'',p.floor>0?'Q · Go down':''].filter(Boolean).join('   /   '):nearbyDoor(p,view!.broken)>=0?'F · Smash door':'WASD · Drag to look · Walk onto stairs')
+ write('hint',me.caught?'Press Esc to leave the game':me.ride?'Lift moving…':nearbyLift(p)?[p.floor<2?'E · Go up':'',p.floor>0?'Q · Go down':''].filter(Boolean).join('   /   '):nearbyDoor(p,view!.broken)>=0?'F · Smash door':'Walk onto stairs to climb')
  write('clock',Math.floor(left/60)+':'+String(left%60).padStart(2,'0'))
  write('goal',me.caught?'You were caught':t<8000?'Beast released in '+Math.ceil(8-t/1000)+'s':(me.cursed?'Catch the survivors':'Avoid the beast')+' · '+view!.players.filter(q=>!q.cursed&&!q.caught).length+' left')
  if(mapOpen)for(const i of view!.broken)document.querySelector('[data-door="'+i+'"]')?.remove()
+ document.getElementById('clock')?.classList.toggle('urgent',left<=20)
  const dot=document.querySelector('#locator')
  if(dot){dot.setAttribute('visibility',mapped===p.floor?'visible':'hidden');dot.setAttribute('cx',String(p.x*10));dot.setAttribute('cy',String(p.z*10))}
 }
@@ -202,15 +218,24 @@ function makeScene(container:HTMLElement){
   }
   setLighting(lightMode)
   const meshes=new Map<string,THREE.Group>()
-  let previous=performance.now()
+  const movement=new Map<string,ReturnType<typeof gait>>()
+  const shade=document.createElement('canvas');shade.width=shade.height=64
+  const brush=shade.getContext('2d')!,gradient=brush.createRadialGradient(32,32,0,32,32,32)
+  gradient.addColorStop(0,'#090505dc');gradient.addColorStop(1,'#09050500');brush.fillStyle=gradient;brush.fillRect(0,0,64,64)
+  const contact=new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(shade),transparent:true,depthWrite:false})
+  let previous=performance.now(),lastPulse=0,released=false
   function update(next:View){
     for(const p of next.players){
       if(p.id===next.selfId||meshes.has(p.id))continue
       const n=OUTFITS.indexOf(p.outfit)
       const model=asset(p.cursed?0:n+1,p.look)
       if(p.cursed){model.scale.setScalar(.84)}
+      movement.set(p.id,gait(model))
       model.rotation.y=Math.PI
       const mesh=new THREE.Group();mesh.add(model);world.add(mesh);meshes.set(p.id,mesh)
+      const r=p.cursed?2.3:.96
+      const shadow=new THREE.Mesh(new THREE.PlaneGeometry(r,r*.86),contact)
+      shadow.rotation.x=-Math.PI/2;shadow.position.y=.052;mesh.add(shadow)
       mesh.position.set(p.x,elevation(p),p.z)
     }
     for(const [id,m] of meshes)m.visible=next.players.some(p=>p.id===id&&!p.caught)
@@ -224,6 +249,12 @@ function makeScene(container:HTMLElement){
     const dt=Math.min(.05,(now-previous)/1000);previous=now
     const p=predictedPosition,me=self()
     if(!p||!me||!view)return
+    if(!released&&elapsed()>8000){released=true;playSound('beast')}
+    const beast=view.players.find(a=>a.cursed)
+    if(!me.cursed&&!me.caught&&beast&&beast.floor===p.floor){
+      const distance=Math.hypot(beast.x-p.x,beast.z-p.z)
+      if(distance<12&&now-lastPulse>410+distance*53){playSound('heartbeat');lastPulse=now}
+    }
     const down=(a:string,b:string)=>Number(keys.has(a)||keys.has(b))
     const u=down('d','arrowright')-down('a','arrowleft'),v=down('s','arrowdown')-down('w','arrowup')
     if(!paused&&!mapOpen&&!me.caught&&!me.ride&&(!me.cursed||elapsed()>8000)&&(u||v)){
@@ -232,7 +263,7 @@ function makeScene(container:HTMLElement){
       const q=walk(p,x,z,view.broken)??walk(p,p.x,z,view.broken)??walk(p,x,p.z,view.broken)
       if(q){
         stepDistance+=Math.hypot(q.x-p.x,q.z-p.z)
-        if(stepDistance>(stairs(room(q))?.32:.82)){stepDistance=0;playSound('step')}
+        if(stepDistance>(stairs(room(q))?.32:.82)){stepDistance=0;playSound(stairs(room(q))?'stairs':'step')}
         Object.assign(p,q)
       }
       if(now-lastMove>140)sendMove()
@@ -242,7 +273,12 @@ function makeScene(container:HTMLElement){
       mesh.visible=!other.caught&&Math.abs(elevation(other)-elevation(p))<4.5&&Math.hypot(other.x-p.x,other.z-p.z)<25
       if(!mesh.visible){mesh.position.set(other.x,elevation(other)+rideHeight(other),other.z);continue}
       const dx=other.x-mesh.position.x,dz=other.z-mesh.position.z
-      if(Math.hypot(dx,dz)>.05)mesh.rotation.y=Math.atan2(-dx,-dz)
+      const dist=Math.hypot(dx,dz)
+      if(dist>.045){
+       const angle=Math.atan2(-dx,-dz)-mesh.rotation.y
+       mesh.rotation.y+=Math.atan2(Math.sin(angle),Math.cos(angle))*(1-Math.exp(-16*dt))
+      }
+      movement.get(other.id)?.(dt,Math.min(6,dist*9),now*.001)
       mesh.position.lerp(new THREE.Vector3(other.x,elevation(other)+rideHeight(other),other.z),1-Math.exp(-12*dt))
     }
     const dy=rideHeight(me)

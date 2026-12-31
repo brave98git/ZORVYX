@@ -15,10 +15,12 @@ const OUTFITS=[
 function build(THREE, o){
   const C=h=>new THREE.Color(h);
   const mat=(color,rough,extra)=>new THREE.MeshStandardMaterial(Object.assign({color:C(color),roughness:rough,metalness:0},extra));
-  const skin=mat(SKIN,.55), hair=mat(HAIR,.65), shoe=mat(o.shoes,.45), sole=mat('#cfc8bb',.8);
+  const skin=mat(o.skin||SKIN,.58), hair=mat(HAIR,.65), shoe=mat(o.shoes,.45), sole=mat('#1e1615',.8);
   const cloth=mat(o.shirt,.88), pants=mat(o.pants,.92);
   const g=new THREE.Group(); g.name=o.name;
-  const add=(geo,m,x=0,y=0,z=0,sx=1,sy=1,sz=1)=>{const k=new THREE.Mesh(geo,m);k.position.set(x,y,z);k.scale.set(sx,sy,sz);k.castShadow=k.receiveShadow=true;g.add(k);return k;};
+  let part='body'
+  const leather=mat('#382528',.64), edge=mat('#ab8251',.45,{metalness:.55}), iron=mat('#505262',.44,{metalness:.57})
+  const add=(geo,m,x=0,y=0,z=0,sx=1,sy=1,sz=1)=>{const k=new THREE.Mesh(geo,m);k.position.set(x,y,z);k.scale.set(sx,sy,sz);k.castShadow=k.receiveShadow=true;k.name=part;g.add(k);return k;};
   const ball=(r,m,x,y,z,sx,sy,sz)=>add(new THREE.SphereGeometry(r,16,12),m,x,y,z,sx,sy,sz);
 
   /* smooth skin through elliptical rings [x,y,z,rx,rz] */
@@ -61,21 +63,26 @@ function build(THREE, o){
   loft([[0,1.47,-.005,.052,.052],[0,1.54,0,.046,.047],[0,1.60,.005,.050,.050]],skin);
 
   for(const s of [-1,1]){
-    /* legs */
-    const leg=[[s*.078,.94,0,.080,.090],[s*.090,.78,0,.074,.078],[s*.096,.55,.005,.054,.056],[s*.100,.42,-.004,.056,.058],[s*.104,.14,-.008,.042,.044]];
-    if(o.shorts){
-      loft(leg.slice(0,3).concat([[s*.097,.52,.004,.060,.062]]),pants,null,.018);
-      loft([[s*.096,.56,.004,.050,.052],[s*.099,.45,.004,.049,.050],[s*.101,.37,-.012,.053,.057],[s*.103,.22,-.008,.034,.035],[s*.104,.08,-.008,.033,.034]],skin);
-    } else loft(leg.concat([[s*.105,.085,-.008,.047,.050]]),pants,null,.02);
+    part='thigh'+s
+    loft([[s*.076,.948,0,.083,.094],[s*.088,.806,-.006,.084,.101],[s*.094,.68,.002,.08,.084],[s*.097,.535,.006,.059,.066],[s*.097,.478,0,.057,.059]],pants,null,.022)
+    part='shin'+s
+    loft([[s*.097,.533,.004,.057,.062],[s*.099,.44,-.006,.062,.069],[s*.104,.355,-.013,.063,.069],[s*.106,.157,-.013,.044,.048],[s*.106,.065,-.012,.047,.052]],shoe,null,.022)
+    loft([[s*.099,.46,-.006,.067,.072],[s*.1,.416,-.006,.069,.078],[s*.1,.392,-.006,.065,.07]],leather)
+    for(const [y,r] of [[.437,.069],[.162,.054],[.122,.053]])loft([[s*.103,y-.008,-.007,r,r+.01],[s*.103,y+.008,-.007,r,r+.009]],edge)
+    ball(.065,iron,s*.099,.5,.043,.94,1.17,.54)
     /* shoes */
     loft([[s*.106,.025,.035,.056,.128],[s*.106,.058,.033,.055,.122],[s*.105,.090,.004,.047,.078],[s*.105,.115,-.012,.038,.047]],shoe);
     loft([[s*.106,0,.035,.055,.128],[s*.106,.012,.035,.061,.135],[s*.106,.028,.035,.058,.130]],sole);
-    /* arms */
-    const arm=[[s*.160,1.43,-.005,.050,.056],[s*.205,1.37,-.005,.052,.055],[s*.238,1.24,-.008,.042,.043],[s*.258,1.14,-.010,.034,.034],[s*.275,1.04,0,.037,.034],[s*.298,.87,.015,.024,.020]];
-    loft(arm,skin); ball(.052,o.sleeve==='none'?skin:cloth,s*.168,1.418,-.005,1,.85,1);
-    if(o.sleeve!=='none'){
-      const n=o.sleeve==='long'?6:3;
-      loft(arm.slice(0,n).map(r=>[r[0],r[1],r[2],r[3]+.007,r[4]+.007]),top,paint,o.sleeve==='long'?.025:.01);
+    part='arm'+s
+    const bare=o.sleeve==='none'
+    const upper=[[s*.158,1.465,-.005,.035,.046],[s*.193,1.41,-.005,.073,.079],[s*.215,1.333,-.005,.065,.072],[s*.233,1.243,.004,.06,.065],[s*.251,1.13,-.009,.045,.046]]
+    loft(upper,bare?skin:top,null,bare?0:.02)
+    ball(.064,bare?skin:cloth,s*.168,1.414,-.005,1,.91,1)
+    part='forearm'+s
+    loft([[s*.25,1.173,-.008,.046,.046],[s*.259,1.112,-.003,.051,.052],[s*.275,1.046,.005,.049,.045],[s*.294,.87,.023,.032,.029]],bare?skin:cloth)
+    loft([[s*.267,1.086,.002,.055,.059],[s*.282,.993,.01,.046,.045],[s*.296,.882,.02,.036,.038]],leather,null,.013)
+    for(const [x,y,z,r] of [[.268,1.071,.002,.057],[.294,.906,.019,.041]]){
+      loft([[s*x,y+.009,z,r,r],[s*x,y-.009,z,r,r]],edge)
     }
     /* hands */
     ball(.030,skin,s*.304,.832,.018,.7,1.25,1.05);
@@ -83,17 +90,20 @@ function build(THREE, o){
     add(new THREE.CapsuleGeometry(.010,.032,4,10),skin,s*.290,.815,.050).rotation.x=-.55;
   }
 
+  part='body'
   /* head */
   loft([[0,1.555,.030,.010,.012],[0,1.57,.024,.046,.052],[0,1.60,.014,.066,.074],[0,1.645,.006,.078,.088],[0,1.70,0,.082,.096],[0,1.75,-.004,.076,.090],[0,1.785,-.006,.052,.064],[0,1.80,-.006,.004,.004]],skin);
   const white=mat('#eee9e2',.3), iris=mat('#2a170d',.15), lip=mat('#94524a',.45);
   for(const s of [-1,1]){
-    ball(.012,white,s*.030,1.673,.083,1.25,.7,.55);
-    ball(.0062,iris,s*.030,1.673,.0895,1,1,.55);
+    ball(.012,white,s*.030,1.673,.085,1.26,.44,.49);
+    ball(.0053,iris,s*.030,1.673,.090,1,1,.55)
+    ball(.00145,white,s*.030+.001,1.675,.093,1,1,1)
+    ball(.018,skin,s*.033,1.685,.081,1.31,.41,.49);
     add(new THREE.CapsuleGeometry(.0042,.030,4,8),hair,s*.032,1.696,.091).rotation.z=Math.PI/2-s*.08;
     ball(.022,skin,s*.083,1.660,-.004,.45,1.15,.8);
   }
   loft([[0,1.683,.087,.007,.006],[0,1.655,.097,.009,.010],[0,1.635,.098,.017,.013],[0,1.627,.089,.006,.005]],skin);
-  ball(.022,lip,0,1.604,.0825,1.05,.17,.35); ball(.020,lip,0,1.596,.081,1,.22,.38);
+  ball(.022,lip,0,1.604,.0875,1.05,.12,.26); ball(.020,lip,0,1.598,.086,1,.16,.24);
   /* hair: back and top caps plus swept front */
   const cap=(t,m)=>add(new THREE.SphereGeometry(1,24,16,0,Math.PI*2,0,t),m,0,1.70,-.008,.088,.110,.104);
   cap(1.12,hair).rotation.x=-.42; cap(1.75,hair).rotation.x=-1.05;
