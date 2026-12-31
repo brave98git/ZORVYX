@@ -1,3 +1,4 @@
+import {gait,runClip} from './rig'
 import * as T from 'three'
 import {useEffect,useRef,useState} from 'react'
 import {GLTFExporter} from 'three/examples/jsm/exporters/GLTFExporter.js'
@@ -10,7 +11,7 @@ function dispose(model:T.Object3D){
 export async function download(id:number,look?:number[]){
  const model=asset(id,look)
  try{
- const data=await new GLTFExporter().parseAsync(model,{binary:true}) as ArrayBuffer
+ const data=await new GLTFExporter().parseAsync(model,{binary:true,animations:id<=8?[runClip(model)]:[]}) as ArrayBuffer
  const link=document.createElement('a')
  link.href=URL.createObjectURL(new Blob([data],{type:'model/gltf-binary'}))
  link.download=catalog[id]+'.glb';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),3000)
@@ -76,6 +77,7 @@ function create(host:HTMLElement){
  light(4,6,3,0xffecd2,3);light(-4,2,-4,0x61bbff,5);light(3,-1,-1,0xff5b17,3)
  scene.add(new T.HemisphereLight(0xdceaff,0x997576,1.75))
  let model:T.Group|undefined,zoom=0,active=false,turn=false,wire=false
+ let moving=false,animate:ReturnType<typeof gait>|undefined
  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
  const target=new T.Vector3(0,0,4)
  function size(){
@@ -91,6 +93,7 @@ function create(host:HTMLElement){
  if(!active||!host.clientWidth)return
  const dt=Math.min(.1,(now-last)/1000);last=now
  if(zoom>0){cam.position.lerp(target,reduced?1:1-Math.exp(-10*dt));zoom-=dt}
+ animate?.(dt,moving?3.8:0)
  controls.autoRotate=turn;controls.update(dt);renderer.render(scene,cam)
  })
  controls.addEventListener('start',()=>zoom=0)
@@ -99,21 +102,23 @@ function create(host:HTMLElement){
  if(model){scene.remove(model);dispose(model)}
  model=new T.Group()
  const body=id===-1?cutaway():asset(id,look)
+ animate=id>=0&&id<=8?gait(body):undefined
  const b=new T.Box3().setFromObject(body)
  body.position.sub(b.getCenter(new T.Vector3()))
  model.add(body);model.scale.setScalar(2.1/Math.max(...b.getSize(new T.Vector3()).toArray()))
  scene.add(model);setWire(wire)
  cam.position.set(.8,.17,target.z*1.34);controls.target.set(0,0,0);zoom=1
- },setWire,rotate:(v:boolean)=>{turn=v},destroy(){
+ },setWire,run:(v:boolean)=>{moving=v},rotate:(v:boolean)=>{turn=v},destroy(){
  io.disconnect();ro.disconnect();renderer.setAnimationLoop(null);controls.dispose();if(model)dispose(model);renderer.dispose();renderer.forceContextLoss();renderer.domElement.remove()
  }}
 }
-export function Viewer({id,look,rotate=false,wire=false}:{id:number,look?:number[],rotate?:boolean,wire?:boolean}){
+export function Viewer({id,look,rotate=false,wire=false,running=false}:{id:number,look?:number[],rotate?:boolean,wire?:boolean,running?:boolean}){
  const ref=useRef<HTMLDivElement>(null),view=useRef<ReturnType<typeof create>|null>(null)
  const [error,failed]=useState(false)
  useEffect(()=>{try{view.current=create(ref.current!)}catch{failed(true)}
  return ()=>view.current?.destroy()},[])
  useEffect(()=>view.current?.load(id,look),[id,look])
+ useEffect(()=>view.current?.run(running),[running])
  useEffect(()=>view.current?.rotate(rotate),[rotate])
  useEffect(()=>view.current?.setWire(wire),[wire,id])
  return <div className="stage" ref={ref}>{error&&'Enable WebGL to view this model.'}</div>

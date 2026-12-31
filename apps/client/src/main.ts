@@ -219,6 +219,8 @@ function makeScene(container:HTMLElement){
   setLighting(lightMode)
   const meshes=new Map<string,THREE.Group>()
   const movement=new Map<string,ReturnType<typeof gait>>()
+  // Use measured distance and snapshot timing so limbs keep moving between packets.
+  const samples=new Map<string,{x:number,z:number,time:number,speed:number}>()
   const shade=document.createElement('canvas');shade.width=shade.height=64
   const brush=shade.getContext('2d')!,gradient=brush.createRadialGradient(32,32,0,32,32,32)
   gradient.addColorStop(0,'#090505dc');gradient.addColorStop(1,'#09050500');brush.fillStyle=gradient;brush.fillRect(0,0,64,64)
@@ -226,7 +228,19 @@ function makeScene(container:HTMLElement){
   let previous=performance.now(),lastPulse=0,released=false
   function update(next:View){
     for(const p of next.players){
-      if(p.id===next.selfId||meshes.has(p.id))continue
+      if(p.id===next.selfId)continue
+      const old=samples.get(p.id)
+      const time=next.serverTime
+      if(!old)samples.set(p.id,{x:p.x,z:p.z,time,speed:0})
+      else if(time>old.time){
+       const d=Math.hypot(p.x-old.x,p.z-old.z)
+       if(d>.015){
+        const elapsed=Math.max(40,time-old.time)
+        const speed=Math.min(p.cursed?6:5,d*1000/elapsed)
+        samples.set(p.id,{x:p.x,z:p.z,time,speed:old.speed?old.speed*.32+speed*.68:speed})
+       }else if(time-old.time>390)old.speed=0
+      }
+      if(meshes.has(p.id))continue
       const n=OUTFITS.indexOf(p.outfit)
       const model=asset(p.cursed?0:n+1,p.look)
       if(p.cursed){model.scale.setScalar(.84)}
@@ -278,8 +292,14 @@ function makeScene(container:HTMLElement){
        const angle=Math.atan2(-dx,-dz)-mesh.rotation.y
        mesh.rotation.y+=Math.atan2(Math.sin(angle),Math.cos(angle))*(1-Math.exp(-16*dt))
       }
-      movement.get(other.id)?.(dt,Math.min(6,dist*9),now*.001)
-      mesh.position.lerp(new THREE.Vector3(other.x,elevation(other)+rideHeight(other),other.z),1-Math.exp(-12*dt))
+      const sample=samples.get(other.id)!
+      const speed=Date.now()+offset-sample.time<430?sample.speed:0
+      const pace=dist>3?dist:Math.min(dist,dt*Math.max(speed,dist*4.4))
+      if(dist>.001){
+       mesh.position.x+=dx*pace/dist;mesh.position.z+=dz*pace/dist
+      }
+      mesh.position.y=THREE.MathUtils.damp(mesh.position.y,elevation(other)+rideHeight(other),12,dt)
+      movement.get(other.id)?.(dt,other.ride?0:speed||pace/Math.max(dt,.001))
     }
     const dy=rideHeight(me)
     setFloor(p.floor,view.broken,me.ride?p.x:undefined,dy)

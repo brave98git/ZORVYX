@@ -11,7 +11,7 @@ const client = await build({
   format: 'esm', target: 'es2022', write: false,
   outfile: 'app.js',
   define:{__utilities:JSON.stringify(utilities),'process.env.NODE_ENV':'"production"'},
-  loader: { '.css': 'text','.woff2':'dataurl','.webp':'dataurl' }
+  loader: { '.bin':'binary', '.css': 'text','.woff2':'dataurl','.webp':'dataurl' }
 });
 const js = client.outputFiles.find(file => file.path.endsWith('.js'))?.text;
 if (!js) throw new Error('Client bundle missing');

@@ -42,6 +42,19 @@ Guest room tokens stay in browser session storage. The Worker checks movement, c
 
 ## Studio and navigation
 
-Use **Play Game** to create or join a room. A roster card opens the customisation drawer. The studio exports the selected static model as a binary GLB. The cover and portrait illustrations are separate from the real-time Three.js meshes.
+Use **Play Game** to create or join a room. A roster card opens the customisation drawer. In **Launch 3D Viewer**, select a hero or Krothar and toggle **Run** to inspect the animation. Their GLB exports include the Run clip. Prop exports are static. The cover and portrait illustrations are separate from the real-time Three.js meshes.
 
 Press **V** for the three floors. Walk up the curved foyer stairs or take a blue lift with **E** to go up and **Q** to go down. Press **F** near a boarded door to clear it for everyone. Press **Esc** for settings and exit.
+
+## Rebuild the character library
+
+The game uses the checked-in roster.bin geometry and roster.json poses in apps/client/assets. Blender is only needed when editing the models. From the project root, with Blender 5.3 on your PATH, run
+
+```sh
+node scripts/beast-source.mjs
+blender --background --factory-startup --python-exit-code 1 --python scripts/characters.py
+blender --background --factory-startup --python-exit-code 1 --python scripts/preview.py
+npm run build
+```
+
+The generator replaces both runtime assets and outputs/ZORVYX.blend. Save manual edits separately. The Blender scene has a collection per character and 20 frames of animation at 30 fps. Pass `-- --side` or `-- --detail` to the preview script for alternate angles. The game uses joint transforms and vertex colours to reduce download size. The studio render also uses procedural bump materials.

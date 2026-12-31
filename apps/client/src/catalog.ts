@@ -1,8 +1,5 @@
-import {armour,rig} from './rig'
+import {character} from './rig'
 import * as T from 'three'
-import {buildMonsterCharacter} from './krothar'
-import {buildHeroCharacter} from './character-models'
-import {OUTFITS} from './wardrobe.js'
 export const heroes=['Reid','Kai','Valerius','Zane','Elena','Lyra','Seraphina','Chloe']
 export const roles=['Warrior','Rogue','Mage','Brawler','Knight','Archer','Healer','Assassin']
 export const heights=[182,175,186,190,170,168,162,158]
@@ -61,33 +58,5 @@ function weapon(i:number){
  return g
 }
 export function asset(id:number,look:number[]=[]):T.Group{
- const n=id-1
- if(id>8)return weapon(id-9)
- const [hair=0,suit=0,accessory=0,dye=0,expression=0]=look
- const cloth=[['#decbb0','#573a29','#493555','#363137','#34588c','#40623b','#c9b5eb','#232537'][n],'#982a36','#176298'][dye]
- const g:T.Group=id===0?buildMonsterCharacter():buildHeroCharacter(T,{...OUTFITS[n],skin:['#b47f63','#bd876d','#d7aa8a','#985f42','#dba98a','#c78b6c','#deb196','#c39075'][n],pattern:undefined,shorts:false,shirt:cloth,pants:'#242132',shoes:'#39261f',belt:true,sleeve:n===3?'none':'long',collar:true} as any,n)
- const {add,ring,box}=tools(g)
- if(id){
- const hc=[0x55331f,0x172d30,0xcfd2d9,0x131217,0xe7bb6b,0x8b4026,0xc2a1df,0x1a171f][n]
- g.traverse(a=>{if(a instanceof T.Mesh){
- if(a.material.color?.getHex()===0x1c1310)a.material.color.setHex(hc)
- if(a.position.y===1.696&&expression===1)a.rotation.z+=Math.sign(a.position.x)*-.45
- if(a.material.color?.getHex()===0x94524a&&expression===2)a.scale.set(.6,.55,.35)
- }})
- if(hair===2||(!hair&&[4,5].includes(n)))add(new T.SphereGeometry(.074),hc,0,1.806,-.069)
- if(hair===1||(!hair&&n>=5))for(let k=-4;k<=4;k++)add(new T.CapsuleGeometry(.032,n===7&&!hair?.13:.39),hc,k*.023,n===7&&!hair?1.636:1.535,-.082+.003*k*k).rotation.x=.29
- armour(g,n,suit===1||(!suit&&[0,4].includes(n)),cloth)
- if(suit===2||(!suit&&[2,6].includes(n)))add(new T.CylinderGeometry(.23,.39,1.19,24,1,true,Math.PI*.56,Math.PI*.88),Number('0x'+cloth.slice(1)),0,.86,.02).material.side=T.DoubleSide
- if(accessory===1){ring(0,1.745,.096,.012).rotation.x=Math.PI/2;add(new T.OctahedronGeometry(.024),ice,0,1.747,.094)}
- if(accessory===2||(!accessory&&[1,7].includes(n)))add(new T.TorusGeometry(.112,.044),onyx,0,1.52).rotation.x=Math.PI/2
- if(n===2)for(const s of [-1,1])ring(.033*s,1.67,.028,.003).position.z=.1
-
- add(new T.OctahedronGeometry(.022),gold,0,1.304,.17)
- }
- rig(g,id===0)
- const bounds=new T.Box3().setFromObject(g),size=bounds.getSize(new T.Vector3())
- if(id===0)g.scale.multiply(new T.Vector3(2.9/size.x,3.85/size.y,4.2/size.z))
- else g.scale.multiplyScalar(heights[n]/100/size.y)
- g.position.y=-new T.Box3().setFromObject(g).min.y
- const root=new T.Group();root.add(g);root.name=catalog[id];return root
+ return id>8?weapon(id-9):character(id,look)
 }

@@ -1,115 +1,133 @@
 import * as T from 'three'
-import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import bytes from '../assets/roster.bin'
+import raw from '../assets/roster.json'
 
-export function armour(g:T.Group,variant:number,plate:boolean,cloth:string){
- const metal=new T.MeshStandardMaterial({color:0x525967,metalness:.58,roughness:.39})
- const brass=new T.MeshStandardMaterial({color:0xbe9456,metalness:.52,roughness:.45})
- const hide=new T.MeshStandardMaterial({color:0x422c26,roughness:.7})
- const leather=new T.MeshStandardMaterial({color:0x211d22,roughness:.62})
- const textile=new T.MeshStandardMaterial({color:cloth,roughness:.89})
- function fit(geo:T.BufferGeometry,m:T.Material,x:number,y:number,z:number){
-  const mesh=new T.Mesh(geo,m);mesh.position.set(x,y,z);g.add(mesh);return mesh
- }
- // Elliptical armour sections with a raised central ridge.
- function shell(m:T.Material,rings:number[][],tilt=0){
-  const positions=[],indices=[]
-  for(const [j,[y,rx,rz]] of rings.entries())for(let i=0;i<32;i++){
-   const a=i*Math.PI/16,x=rx*Math.cos(a),front=Math.max(0,Math.sin(a))**9
-   positions.push(x,y+tilt*x-.025*front,rz*Math.sin(a)+.014*front)
-   if(j){
-    const a=(j-1)*32+i,b=(j-1)*32+(i+1)%32
-    indices.push(a,a+32,b,b,a+32,b+32)
-   }
+type Vec=[number,number,number]
+type Pose=[number,Record<string,Vec>]
+type Manifest={
+ entries:[string,string,string,number,number][]
+ joints:Record<string,[string,...Vec]>[]
+ cycles:Pose[][]
+ roster:{name:string,height:number,selected:string[],colors:Record<string,string>}[]
+ palette:Record<string,string>
+}
+const source=raw as unknown as Manifest
+const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.length)
+let cursor=0
+const sections=source.entries.map(([slot,joint,material,count,length])=>{
+ const offset=cursor;cursor+=9*count+2*length
+ return {slot,joint,material,count,length,offset}
+})
+if(cursor!==bytes.length)throw Error('Character mesh and manifest differ')
+
+export function character(id:number,look:number[]=[]){
+ const model=source.roster[id],beast=id===0
+ const [hair=0,suit=0,accessory=0,dye=0,expression=0]=look
+ const slots=new Set(model.selected)
+ const colors={...source.palette,...model.colors}
+ if(!beast){
+  if(hair){slots.delete(model.selected[1]);slots.add(hair===1?'long':'bun')}
+  if(suit){
+   for(const k of ['guard','mantle','strap','coat','mail','tunic','sash'])slots.delete(k)
+   for(const k of suit===1?['mail','tunic']:['coat','mantle'])slots.add(k)
   }
-  const geometry=new T.BufferGeometry()
-  geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));geometry.setIndex(indices);geometry.computeVertexNormals()
-  fit(geometry,m,0,0,0)
- }
- const coat=plate?metal:variant===3?leather:textile
- shell(coat,[[1,.151,.103],[1.14,.153,.107],[1.27,.19,.128],[1.37,.202,.14],[1.445,.181,.111],[1.499,.086,.079]])
- shell(plate?metal:hide,[[1.448,.174,.126],[1.516,.112,.099],[1.535,.087,.082]])
- shell(brass,[[1.51,.122,.106],[1.522,.107,.098]])
- for(let i=0;i<3;i++){
-  const y=1.039+i*.065,r=.158+i*.009
-  shell(plate?metal:leather,[[y,r,.119+i*.006],[y+.067,r-.005,.115+i*.006]])
-  shell(plate?brass:hide,[[y,r+.001,.12+i*.006],[y+.008,r+.001,.12+i*.006]])
- }
- shell(hide,[[.947,.175,.122],[1.028,.164,.119]],.12)
- for(const side of [-1,1]){
-  const strap=fit(new T.BoxGeometry(.046,.421,.022),hide,side*.045,1.298,.156)
-  strap.rotation.z=side*.57
-  for(let k=0;k<4;k++)fit(new T.SphereGeometry(.0055,6,4),brass,side*(.097-.024*k),1.22+.036*k,.17)
-  const pouch=fit(new T.BoxGeometry(.088,.105,.057),hide,side*.134,.933,.094)
-  pouch.rotation.y=side*.45
-  fit(new T.BoxGeometry(.087,.033,.061),leather,side*.134,.969,.1).rotation.y=side*.45
-  fit(new T.SphereGeometry(.009,8,6),brass,side*.14,.96,.13)
-  if(plate){
-   for(let j=0;j<3;j++){
-    const cap=fit(new T.SphereGeometry(1,20,9,0,Math.PI*2,0,1.65),j===1?brass:metal,side*(.191+j*.01),1.407-j*.029,0)
-    cap.name='arm'+side;cap.scale.set(.103-j*.005,.087,.113-j*.006);cap.rotation.z=-side*.32
-   }
+  if(accessory)slots.add(accessory===1?'circlet':'scarf')
+  if(dye){
+   const shade=dye===1?'952f36':'22679d'
+   if(colors.sleeve===colors.cloth)colors.sleeve=shade
+   colors.cloth=shade;colors.trim=dye===1?'642130':'123a67'
   }
+  slots.delete('brow0');slots.delete('lips0')
+  slots.add('brow'+expression);slots.add('lips'+expression)
  }
- fit(new T.BoxGeometry(.068,.055,.022),brass,0,.968,.145)
- fit(new T.BoxGeometry(.047,.033,.023),leather,0,.968,.146)
+ const root=new T.Group(),body=new T.Group()
+ root.name=model.name;root.add(body)
+ const rig=source.joints[Number(beast)],nodes=new Map<string,T.Group>([['',body]])
+ for(const [name,[parent,x,y,z]] of Object.entries(rig)){
+  const joint=new T.Group();joint.name=name
+  if(name==='head'&&!beast)joint.scale.set([1.03,.955,.98,1.08,.96,.95,.94,.965][id-1],[1.02,.96,1.04,1,.98,1.02,.96,1][id-1],1)
+  joint.position.set(x,y,z)
+  if(parent){const [,a,b,c]=rig[parent];joint.position.sub(new T.Vector3(a,b,c))}
+  nodes.get(parent)!.add(joint);nodes.set(name,joint)
+ }
+ // Batch by joint and surface finish. All colours are linear in the GPU buffers.
+ const groups=new Map<string,typeof sections>()
+ for(const part of sections){
+  if(!slots.has(part.slot))continue
+  const m=part.material
+  const finish=m==='ember'?'ember':['iron','steel','gold','ridge'].includes(m)?'metal':m==='eye'||m==='iris'||m==='gem'?'glass':'matte'
+  const key=part.joint+':'+finish
+  if(!groups.has(key))groups.set(key,[])
+  groups.get(key)!.push(part)
+ }
+ for(const [key,parts] of groups){
+  const [name,finish]=key.split(':'),[,x,y,z]=rig[name]
+  const n=parts.reduce((sum,p)=>sum+p.count,0)
+  const positions=new Float32Array(3*n),normals=new Int8Array(3*n),paint=new Uint8Array(3*n)
+  const indices=new Uint16Array(parts.reduce((sum,p)=>sum+p.length,0))
+  let start=0,index=0
+  for(const p of parts){
+   const color=new T.Color('#'+colors[p.material])
+   let at=p.offset
+   for(let j=0;j<p.count;j++){
+    const i=(start+j)*3
+    positions[i]=view.getInt16(at,true)/7900-x
+    positions[i+1]=view.getInt16(at+2,true)/7900-y
+    positions[i+2]=view.getInt16(at+4,true)/7900-z
+    at+=6
+    for(let axis=0;axis<3;axis++)normals[i+axis]=view.getInt8(at++)
+    const shade=1-.115*(.5+.5*Math.sin(positions[i]*416+positions[i+1]*181+positions[i+2]*67))
+    paint[i]=Math.round(color.r*255*shade);paint[i+1]=Math.round(color.g*255*shade);paint[i+2]=Math.round(color.b*255*shade)
+   }
+   for(let j=0;j<p.length;j++,at+=2)indices[index++]=start+view.getUint16(at,true)
+   start+=p.count
+  }
+  const geo=new T.BufferGeometry()
+  geo.setIndex(new T.BufferAttribute(indices,1))
+  geo.setAttribute('position',new T.BufferAttribute(positions,3))
+  geo.setAttribute('normal',new T.BufferAttribute(normals,3,true))
+  geo.setAttribute('color',new T.BufferAttribute(paint,3,true))
+  const material=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:finish==='metal'?.39:finish==='glass'?.24:.68,metalness:finish==='metal'?.54:.035,emissive:finish==='ember'?0xff4004:0,emissiveIntensity:2.1})
+  const mesh=new T.Mesh(geo,material);mesh.name=key;nodes.get(name)!.add(mesh)
+ }
+ const bounds=new T.Box3().setFromObject(body,true)
+ const size=bounds.getSize(new T.Vector3())
+ if(beast)body.scale.set(2.9/size.x,model.height/size.y,4.2/size.z)
+ else body.scale.setScalar(model.height/size.y)
+ body.position.y=-bounds.min.y*body.scale.y
+ return root
 }
 
-export function rig(g:T.Group,monster:boolean){
- const joints=new Map<string,T.Group>()
- function joint(name:string,x:number,y:number,parent=g){
-  const j=new T.Group();j.name=name;j.position.set(x,y,0);parent.add(j);joints.set(name,j);return j
- }
- const original=[...g.children]
- for(const s of [-1,1]){
-  const hip=joint('thigh'+s,s*(monster?.43:.08),monster?1.13:.91)
-  const arm=joint('arm'+s,s*(monster?.84:.175),monster?2.46:1.415)
-  if(!monster){
-   joint('shin'+s,s*.017,-.4,hip)
-   joint('forearm'+s,s*.075,-.27,arm)
+// The saved Blender loop and the real-time animation share the same local joint poses.
+export function runClip(root:T.Group){
+ const heavy=root.name==='Krothar',frames=source.cycles[Number(heavy)]
+ const tracks:T.KeyframeTrack[]=[],times=Array.from({length:frames.length+1},(_,i)=>i/30)
+ const pelvis=root.getObjectByName('pelvis')!
+ const positions:number[]=[]
+ for(const name of Object.keys(frames[0][1])){
+  const values:number[]=[]
+  for(let i=0;i<=frames.length;i++){
+   const [dy,pose]=frames[i%frames.length]
+   const [x,y,z]=pose[name]
+   values.push(...new T.Quaternion().setFromEuler(new T.Euler(x,y,z)).toArray())
+   if(name==='pelvis')positions.push(0,pelvis.position.y+dy,0)
   }
+  tracks.push(new T.QuaternionKeyframeTrack(name+'.quaternion',times,values))
  }
- for(const m of original){
-  if(!(m instanceof T.Mesh))continue
-  const j=joints.get(m.name)
-  if(j)j.attach(m)
- }
- // Combine fixed surfaces per joint and material to keep draw calls down.
- for(const node of [g,...joints.values()]){
-  const batches=new Map<T.Material,T.Mesh[]>()
-  for(const mesh of node.children)if(mesh instanceof T.Mesh&&!mesh.geometry.attributes.color){
-   if(!batches.has(mesh.material))batches.set(mesh.material,[])
-   batches.get(mesh.material)!.push(mesh)
-  }
-  for(const [material,list] of batches){
-   if(list.length<2)continue
-   const parts=list.map(m=>{
-    m.updateMatrix()
-    const geo=m.geometry.index?m.geometry.toNonIndexed():m.geometry.clone()
-    geo.deleteAttribute('uv')
-    return geo.applyMatrix4(m.matrix)
-   })
-   const joined=mergeGeometries(parts)
-   if(joined){node.remove(...list);node.add(new T.Mesh(joined,material))}
-   parts.forEach(p=>p.dispose())
-  }
- }
+ tracks.push(new T.VectorKeyframeTrack('pelvis.position',times,positions))
+ return new T.AnimationClip('Run',-1,tracks)
 }
+
 export function gait(root:T.Group){
- const sides=[-1,1].map(s=>({s,hip:root.getObjectByName('thigh'+s)!,knee:root.getObjectByName('shin'+s),arm:root.getObjectByName('arm'+s)!,elbow:root.getObjectByName('forearm'+s)}))
- const heavy=root.name==="Krothar"
- let phase=0,weight=0
- return (dt:number,speed:number,time:number)=>{
-  weight=T.MathUtils.damp(weight,Math.min(1,speed*.33),10,dt)
-  phase+=dt*(heavy?.72:1)*(7+Math.min(6,speed))
-  const swing=Math.sin(phase)*weight
-  for(const {s,hip,knee,arm,elbow} of sides){
-   hip.rotation.x=-s*swing*(heavy?.35:.52)-.075*weight
-   if(knee)knee.rotation.x=weight*(.14+.65*Math.max(0,s*Math.cos(phase)))
-   arm.rotation.x=s*swing*(heavy?.32:.46)+(heavy?-.085:.095)
-   arm.rotation.z=s*(.012+.027*weight)
-   if(elbow)elbow.rotation.x=-.22-weight*.6
-  }
-  root.position.y=.041*Math.abs(swing)+.002*Math.sin(time*2)
-  root.rotation.x=(heavy?.052:.12)*weight
+ const heavy=root.name==='Krothar',mixer=new T.AnimationMixer(root)
+ const clip=runClip(root),run=mixer.clipAction(clip)
+ run.setEffectiveWeight(0).play()
+ let speed=0
+ return (dt:number,metresPerSecond:number)=>{
+  speed=T.MathUtils.damp(speed,metresPerSecond,metresPerSecond>speed?14:9,dt)
+  const stride=(heavy?2.925:2.34)*root.children[0].scale.z
+  run.setEffectiveWeight(T.MathUtils.smoothstep(speed,0,heavy?3:2.3))
+  run.setEffectiveTimeScale(Math.min(1.58,Math.max(.44,speed*clip.duration/stride)))
+  mixer.update(dt)
  }
 }
