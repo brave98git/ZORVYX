@@ -56,3 +56,26 @@ test('host migration and privacy',()=>{
  const s=round();act(s,'host',{kind:'leave'},1000)
  assert.equal(s.host,'p1');assert.ok(!('token' in publicState(s,'p1').players[0]))
 })
+test('shared doors block passage until broken from close range',()=>{
+ const s=round(),p=s.players.find(p=>!p.cursed)
+ assert.throws(()=>act(s,p.id,{kind:'break'},9000))
+ Object.assign(p,{floor:0,x:52.5,z:20})
+ assert.equal(walk(p,p.x,22,s.broken),null)
+ act(s,p.id,{kind:'break'},9200)
+ assert.deepEqual(publicState(s,'host').broken,[0])
+ assert.ok(walk(p,p.x,22,s.broken))
+})
+test('a lift completes each trip after travel time and cannot skip floors',()=>{
+ const s=round(),p=s.players.find(p=>!p.cursed)
+ assert.throws(()=>act(s,p.id,{kind:'up'},8500))
+ Object.assign(p,{floor:0,x:50.8,z:17.5})
+ let now=9000
+ for(const to of [1,2,1,0]){
+ const from=p.floor
+ act(s,p.id,{kind:to>from?'up':'down'},now)
+ advance(s,now+1000);assert.equal(p.floor,from)
+ advance(s,now+1700);assert.equal(p.floor,to);assert.ok(!p.ride)
+ now+=2000
+ }
+ assert.throws(()=>act(s,p.id,{kind:'down'},now))
+})

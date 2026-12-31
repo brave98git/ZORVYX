@@ -34,7 +34,7 @@ async function load(db: Db, code: string) {
   const row = await db.prepare('SELECT state, revision FROM rooms WHERE code = ?').bind(code).first<{state:string;revision:number}>();
   if (!row) throw new Error('Room not found');
   const state=JSON.parse(row.state) as GameState;
-  if(state.layoutVersion!==3)throw new Error('This room uses the old map. Please make a new room');
+  if(state.layoutVersion!==4)throw new Error('This room uses the old map. Please make a new room');
   return { state, revision: row.revision };
 }
 async function save(db: Db, state: GameState, revision: number) {
@@ -56,7 +56,7 @@ async function mutate(db: Db, code: string, token: string, fn: (state: GameState
   throw new Error('Room is busy; retry');
 }
 
-const page = `<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#182b3a"><title>PROJECT ZORVYX — The Mansion</title><meta name="description" content="Survive the beast in Grand Oakwood Manor."></head><body><div id="app"></div><script type="module" src="/app.js?v=oakwood3"></script></body></html>`;
+const page = `<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#182b3a"><title>PROJECT ZORVYX — The Mansion</title><meta name="description" content="Survive the beast in Grand Oakwood Manor."></head><body><div id="app"></div><script type="module" src="/app.js?v=oakwood4"></script></body></html>`;
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -72,7 +72,7 @@ export default {
     try {
       if (request.method === 'POST' && url.pathname === '/api/rooms') {
         const data = await body(request);
-        const player = makePlayer(crypto.randomUUID(), crypto.randomUUID(), nameOf(data.name), Date.now(), false, faceOf(data.face), suitColorOf(data.suitColor), outfitOf(data.outfit));
+        const player = makePlayer(crypto.randomUUID(), crypto.randomUUID(), nameOf(data.name), Date.now(), false, faceOf(data.face), suitColorOf(data.suitColor), outfitOf(data.outfit),data.look);
         for (let i = 0; i < 6; i++) {
           const code = Array.from(crypto.getRandomValues(new Uint8Array(6)), n => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[n % 32]).join('');
           const state = createRoom(code, player, Date.now());
@@ -85,7 +85,7 @@ export default {
       }
       if (request.method === 'POST' && url.pathname === '/api/rooms/join') {
         const data = await body(request); const code = codeOf(data.code); const name = nameOf(data.name);
-        const token = crypto.randomUUID(); const player = makePlayer(crypto.randomUUID(), token, name, Date.now(), false, faceOf(data.face), suitColorOf(data.suitColor), outfitOf(data.outfit));
+        const token = crypto.randomUUID(); const player = makePlayer(crypto.randomUUID(), token, name, Date.now(), false, faceOf(data.face), suitColorOf(data.suitColor), outfitOf(data.outfit),data.look);
         for (let attempt = 0; attempt < 5; attempt++) {
           const { state, revision } = await load(env.DB, code);
           if (state.phase !== 'lobby') throw new Error('This match has already started');

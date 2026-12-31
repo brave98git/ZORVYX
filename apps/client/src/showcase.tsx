@@ -1,0 +1,73 @@
+import {createRoot} from 'react-dom/client'
+import {useEffect,useRef,useState} from 'react'
+import {MotionConfig,motion,useReducedMotion} from 'framer-motion'
+import {Viewer,previews,download} from './viewer'
+import {catalog,heroes,heights,roles,items,options} from './catalog'
+import {OUTFITS} from '../../../packages/game/src/index'
+import {plans,names,lifts,doors} from '../../../packages/game/src/manor'
+import art from '../assets/krothar.webp'
+import portraits from '../assets/roster.webp'
+import display from '@fontsource-variable/cinzel/files/cinzel-latin-wght-normal.woff2'
+import body from '@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-normal.woff2'
+import mono from '@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2'
+import css from './showcase.css'
+const fonts=[display,body,mono].map((url,i)=>'@font-face{font-family:'+['Cinzel','Jakarta','JetBrains'][i]+';font-weight:100 900;font-display:swap;src:url('+url+')}').join('')
+const ease=[.22,1,.36,1] as const
+const reveal=(i:number)=>({initial:{opacity:0,y:18},whileInView:{opacity:1,y:0},viewport:{once:true},transition:{duration:.62,delay:i*.06,ease}})
+function Icon({name='cube'}:{name?:string}){
+ const paths:Record<string,string>={cube:'M12 2 2 7v10l10 5 10-5V7L12 2Zm0 10L2 7m10 5 10-5M12 12v10',play:'M6 3v18l15-9z',next:'M3 12h18m-7-7 7 7-7 7',down:'M12 3v18m-6-6 6 6 6-6',spin:'M3 12a9 9 0 1 1 3 7M3 5v7h7',save:'M12 2v13m-5-5 5 5 5-5M3 15v6h18v-6',close:'M5 5l14 14M19 5 5 19',menu:'M2 6h20M2 12h20M2 18h20'}
+ return <svg width="19" height="19" viewBox="0 0 24 24" fill={name==='play'?'currentColor':'none'} stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round"><path d={paths[name]}/></svg>
+}
+function Logo(){return <a className="sigil" href="#top"><svg width="35" height="41" viewBox="0 0 40 46" fill="#ff6a1a"><path d="M2 6 35 3 13 34 36 30l-6 8-28 4L24 11 8 14zM1 0l10 4-5 1zm36 44-11-4 6-1zM7 16l6 3-5 7zm26 12-6-3 6-7z"/></svg>ZORVYX</a>}
+export const portrait=(i:number)=>({backgroundImage:'url('+portraits+')',backgroundSize:'403% 202%',backgroundPosition:(i%4)*100/3+'% '+(i<4?0:100)+'%'})
+type Props={chart:(f:number)=>string,enter:(mode:'create'|'join')=>void,playerName:string,light:string,setLight:(v:'day'|'night')=>void}
+function Manor({chart}:Pick<Props,'chart'>){
+ const [f,floor]=useState(0),[note,select]=useState('Select a marker to see the route.')
+ const spots=[...lifts.map(p=>({...p,color:'#38bdf8',desc:'Lift · Stand on the blue platform. E goes up and Q goes down.'})),...doors.filter(d=>d.floor===f).map(p=>({...p,color:'#ff6a1a',desc:'Barricade · Walk up and press F to smash the wooden door.'}))]
+ plans[f]?.forEach((row,j)=>[...row].forEach((c,i)=>{if('^+'.includes(c))spots.push({x:i*7+3.5,z:j*7+5.7,color:'#d4b55c',desc:names[c]+' · Walk '+(f===(c==='^'?0:1)?'north to climb.':'south to go down.')})}))
+ return <section id="manor"><small>03 / THE ESTATE</small><h2>Grand Oakwood Manor</h2>
+ <div className="switches">{['Floor 1','Floor 2','Floor 3','3D Cutaway'].map((v,i)=><button key={v} aria-pressed={f===i} onClick={()=>{floor(i);select('Select a marker to see the route.')}}>{v}</button>)}</div>
+ <div className="maprow"><div className="blueprint">{f===3?<Viewer id={-1}/>:<><div dangerouslySetInnerHTML={{__html:chart(f)}}/>{spots.map((p,i)=><button key={i} title={p.desc} aria-label={p.desc} className="hotspot" style={{left:p.x/63*100+'%',top:p.z/42*100+'%',color:p.color}} onClick={()=>select(p.desc)}/>)}</>}</div>
+ <div><h3>{['Ground floor','Upper suites','Attic & observatory','All three floors'][f]}</h3><p>{f===3?'Drag to orbit the estate. Scroll to zoom.':note}</p>{['Lift','Breakable door','Stairs','Garden & terrace','Secret passage'].map((v,i)=><div className="legend" key={v}><i style={{background:['#38bdf8','#ff6a1a','#d4b55c','#43856d','#9463a1'][i]}}/>{v}</div>)}</div></div></section>
+}
+function Showcase({chart,enter,playerName,light,setLight}:Props){
+ const reduce=useReducedMotion()
+ const [filter,setFilter]=useState(0),[selected,pick]=useState(0),[looks,setLooks]=useState(()=>heroes.map(()=>[0,0,0,0,0])),[modal,open]=useState(''),[id,change]=useState(0),[turn,spin]=useState(!reduce),[wire,mesh]=useState(false),[live,toggle]=useState(false),[images,ready]=useState<string[]>([]),[navigation,menu]=useState(false)
+ const dialog=useRef<HTMLDialogElement>(null),arm=useRef<HTMLElement>(null)
+ useEffect(()=>{const io=new IntersectionObserver(([e])=>{if(e.isIntersecting){io.disconnect();try{ready(previews())}catch{}}},{rootMargin:'350px'});io.observe(arm.current!);return ()=>io.disconnect()},[])
+ useEffect(()=>{if(modal)dialog.current?.showModal();else dialog.current?.close()},[modal])
+ const inspect=(i:number)=>{change(i);open('viewer')}
+ const controls=<div className="switches"><button aria-pressed={turn} onClick={()=>spin(!turn)}><Icon name="spin"/>Turntable</button><button aria-pressed={wire} onClick={()=>mesh(!wire)}><Icon/>Wireframe</button></div>
+ const dims=<div className="dimensions">{['3.85','2.90','4.20'].map((n,i)=><div key={n}><span>{['HEIGHT','WIDTH','LENGTH'][i]}</span>{n}<em>m</em></div>)}</div>
+ const save=(i:number)=><button className="outline" onClick={()=>download(i,looks[i-1])}><Icon name="save"/>Export .GLB</button>
+ return <MotionConfig reducedMotion="user"><div id="top" className="zx" onPointerMove={e=>{const el=(e.target as HTMLElement).closest<HTMLElement>('.tile');if(el){const r=el.getBoundingClientRect();el.style.setProperty('--x',e.clientX-r.x+'px');el.style.setProperty('--y',e.clientY-r.y+'px')}}}>
+ <style>{fonts+__utilities+css}</style>
+ <header><div className="bar flex items-center justify-between"><Logo/><nav className={navigation?'expanded':''}>{['Roster','Krothar','Manor Map','Armory'].map((n,i)=><a key={n} onClick={()=>menu(false)} href={'#'+['roster','krothar','manor','armory'][i]}>{n}</a>)}</nav><button className="launch" onClick={()=>inspect(0)}><Icon/>Launch 3D Viewer</button><button className="mobile" aria-label="Menu" onClick={()=>menu(!navigation)}><Icon name="menu"/></button></div></header>
+ <div className="cover" style={{backgroundImage:'url('+art+')'}}>
+ {!reduce&&Array.from({length:32},(_,i)=><i className="ember" key={i} style={{left:(i*37%100)+'%',animationDelay:-i*.63+'s',animationDuration:(6+i%7)+'s'}}/>)}
+ {live&&<div className="live"><Viewer id={0} rotate={turn}/></div>}
+ <motion.div initial="off" animate="on" variants={{on:{transition:{staggerChildren:.1}}}} className="title">
+ {[<small><b/> MULTIPLAYER SURVIVAL</small>,<h1>Krothar</h1>,<h3>The Apex Behemoth</h3>,<p>One player becomes the beast. The rest have two minutes to survive the halls of Grand Oakwood Manor.</p>,<div className="flex flex-wrap gap-3"><button className="launch" onClick={()=>open('play')}><Icon name="play"/>Play Game</button><a href="#roster" className="outline">Explore Roster <Icon name="next"/></a></div>].map((child,i)=><motion.div key={i} variants={{off:{y:reduce?0:12,opacity:0},on:{y:0,opacity:1,transition:{duration:.68,ease}}}}>{child}</motion.div>)}
+ </motion.div>
+ <div className="base"><a href="#roster"><Icon name="down"/>SCROLL TO EXPLORE</a><button className="orbit" onClick={()=>toggle(!live)}><Icon name="spin"/>{live?'SHOW ART':'VIEW IN 3D'}</button>{dims}</div>
+ </div>
+ <section id="roster"><small>01 / SURVIVORS</small><div className="flex items-center justify-between flex-wrap gap-4"><h2>Playable roster</h2><div className="switches">{['All','Male','Female'].map((v,i)=><button key={v} aria-pressed={i===filter} onClick={()=>setFilter(i)}>{v}</button>)}</div></div>
+ <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">{heroes.map((v,i)=>filter&&filter!==(i<4?1:2)?null:<motion.button {...reveal(i%4)} className="tile" key={v} onClick={()=>{change(i+1);open('custom')}}><div className="portrait" style={portrait(i)}/><div className="label"><strong>{v}</strong><span>{roles[i]} · {heights[i]} cm</span><Icon name="next"/></div></motion.button>)}</div></section>
+ <section id="krothar" className="boss"><div className="viewport"><Viewer id={0} rotate={turn} wire={wire}/>{controls}</div><div><small>02 / BOSS SPOTLIGHT</small><h2>Krothar</h2><p>Bone horns, interlocking armour and a trail of molten cracks. As Krothar, close the gap and catch every survivor before time runs out.</p>{dims}{save(0)}</div></section>
+ <Manor chart={chart}/>
+ <section id="armory" ref={arm}><small>04 / WEAPONS & PROPS</small><h2>Armory</h2><div className="arsenal grid grid-cols-2 lg:grid-cols-4 gap-4">{items.map((v,i)=><motion.button {...reveal(i%4)} className="tile" key={v} onClick={()=>inspect(i+9)}>{images[i]&&<img src={images[i]} alt=""/>}<div className="label"><strong>{v}</strong><Icon/></div></motion.button>)}</div></section>
+ <footer className="flex items-center justify-between gap-4 flex-wrap"><Logo/><span>GRAND OAKWOOD MANOR</span><button onClick={()=>inspect(0)}><Icon name="save"/>3D Studio / .GLB</button></footer>
+ <dialog className={modal||'closed'} ref={dialog} onCancel={()=>open('')} onClick={e=>{if(e.target===dialog.current)open('')}}><div className="inner"><button className="dismiss" aria-label="Close" onClick={()=>open('')}><Icon name="close"/></button>
+ {modal==='play'?<><small>GRAND OAKWOOD MANOR</small><h3>Enter the hunt</h3><p>5–12 players. Add computer players to practise.</p><label>Your name<input id="player-name" placeholder="Enter your name" maxLength={20} defaultValue={playerName}/></label><label>Hero<select id="outfit" value={OUTFITS[selected]} onChange={e=>pick(e.target.selectedIndex)}>{heroes.map((v,i)=><option key={v} value={OUTFITS[i]}>{v}</option>)}</select></label><input type="hidden" id="look" value={JSON.stringify(looks[selected])}/><label>Lighting<select defaultValue={light} onChange={e=>setLight(e.target.value as 'day'|'night')}><option value="day">Day</option><option value="night">Night</option></select></label>
+ <button className="launch" onClick={()=>enter('create')}>Create a room</button><div className="flex gap-3"><input id="room-code" placeholder="Room code" maxLength={6} aria-label="Room code"/><button className="outline" onClick={()=>enter('join')}>Join</button></div></>:modal&&<>
+ <small>{modal==='custom'?'CUSTOMISE HERO':'3D STUDIO'}</small>
+ <select aria-label="Choose a model" value={id} onChange={e=>change(+e.target.value)}>{catalog.map((v,i)=>modal!=='custom'||(i>0&&i<9)?<option key={v} value={i}>{v}</option>:null)}</select>
+ <Viewer id={id} look={looks[id-1]} rotate={modal!=='custom'&&turn} wire={modal!=='custom'&&wire}/>
+ {modal==='custom'?<>{Object.entries(options).map(([k,values],i)=><label key={k}>{k}<select aria-label={k} value={looks[id-1][i]} onChange={e=>setLooks(looks.map((l,n)=>n===id-1?l.map((v,j)=>j===i?+e.target.value:v):l))}>{values.map((v,j)=><option value={j} key={v}>{v}</option>)}</select></label>)}<button className="launch" onClick={()=>{pick(id-1);open('play')}}>Play as {catalog[id]}</button></>:controls}
+ {save(id)}</>}
+ </div></dialog>
+ </div></MotionConfig>
+}
+export function mount(el:HTMLElement,props:Props){
+ const root=createRoot(el);root.render(<Showcase {...props}/>);return ()=>root.unmount()
+}

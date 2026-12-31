@@ -3,11 +3,15 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 
 await mkdir('dist/server', { recursive: true });
 await mkdir('dist/.openai', { recursive: true });
+import postcss from 'postcss'
+import tailwind from 'tailwindcss'
+const utilities=(await postcss([tailwind({content:['apps/client/src/showcase.tsx'],corePlugins:{preflight:false}})]).process('@tailwind utilities;', {from:undefined})).css
 const client = await build({
   entryPoints: ['apps/client/src/main.ts'], bundle: true, minify: true,
   format: 'esm', target: 'es2022', write: false,
   outfile: 'app.js',
-  loader: { '.css': 'text' }
+  define:{__utilities:JSON.stringify(utilities),'process.env.NODE_ENV':'"production"'},
+  loader: { '.css': 'text','.woff2':'dataurl','.webp':'dataurl' }
 });
 const js = client.outputFiles.find(file => file.path.endsWith('.js'))?.text;
 if (!js) throw new Error('Client bundle missing');

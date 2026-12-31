@@ -39,3 +39,9 @@ Create a fresh room, share its code and add computers to reach five players. One
 This is an npm workspace monorepo. `npm run build` bundles the client and Worker into `dist/server/index.js` for the hosted site. The local server uses the same Worker with a Node SQLite adapter. The game uses an original procedural Three.js mansion. No third party game artwork is included.
 
 Guest room tokens stay in browser session storage. The Worker checks movement, catches and round timing. Room state is saved in D1 with revision checked updates. This release uses HTTP polling and guest sessions; it does not include accounts, matchmaking, purchases, or production scale networking.
+
+## Studio and navigation
+
+Use **Play Game** to create or join a room. A roster card opens the customisation drawer. The studio exports the selected static model as a binary GLB. The cover and portrait illustrations are separate from the real-time Three.js meshes.
+
+Press **V** for the three floors. Walk up the curved foyer stairs or take a blue lift with **E** to go up and **Q** to go down. Press **F** near a boarded door to clear it for everyone. Press **Esc** for settings and exit.
