@@ -1,4 +1,4 @@
-import {remoteStep,unpackMove} from './movement'
+import {remoteStep,unpackMove,MoveTrail,correct} from './movement'
 import {gait} from './rig'
 import * as THREE from 'three';
 import {FACES,OUTFITS,SUIT_COLORS,type Face,type SuitColor,type publicState} from '../../../packages/game/src/index'
@@ -27,6 +27,8 @@ let lightMode: 'day' | 'night' = localStorage.getItem('zorvyx-light') === 'night
 let busy=false,lastMove=-Infinity,moveBusy=false,moveQueued=false,reconcileOnNext=false,lastPhase='';
 let confirmedPosition:{x:number;z:number;floor:number}|null=null;
 let predictedPosition:{x:number;z:number;floor:number}|null=null;
+const trail=new MoveTrail()
+let rollback:Pos[]=[],correctionSpeed=0
 const keys=new Set<string>();
 const faceLabel:Record<Face,string>={smile:'Happy',wink:'Wink',silly:'Silly',cool:'Cool',surprised:'Wow'};
 const suitHex:Record<SuitColor,number>={sunny:0xffc44d,pink:0xff70aa,mint:0x53e2af,blue:0x66b9ff,purple:0xb397ff};
@@ -53,13 +55,29 @@ async function api(path:string,method='GET',payload?:unknown){
   if(!response.ok)throw new Error(data.error??'Please try again');return data;
 }
 
+function beginCorrection(target:Pos,local:Pos){
+   let match=rollback.length-1
+   while(match>=0){const p=rollback[match];if(p.floor===target.floor&&Math.hypot(p.x-target.x,p.z-target.z)<.00001)break;match--}
+   rollback=match<0?[target]:[target,...rollback.slice(match+1)]
+   let prev=local,distance=0
+   for(let i=rollback.length-1;i>=0;i--){
+     const q=rollback[i];distance+=Math.hypot(q.x-prev.x,q.z-prev.z);prev=q
+   }
+   correctionSpeed=Math.max(.1,distance/.16)
+   reconcileOnNext=false
+}
 function acceptState(next:View){
  if(view&&next.revision<view.revision)return
  const me=next.players.find(p=>p.id===next.selfId)
  if(!me)return leave()
  offset=next.serverTime-Date.now()
  confirmedPosition=next.phase==='active'?{x:me.x,z:me.z,floor:me.floor}:null
- if(!predictedPosition||!confirmedPosition||reconcileOnNext||me.caught||me.ride||self()?.ride)predictedPosition=confirmedPosition&&{...confirmedPosition}
+ if(!predictedPosition||!confirmedPosition||me.caught||me.ride||self()?.ride){
+   predictedPosition=confirmedPosition&&{...confirmedPosition}
+   trail.clear();rollback=[];moveQueued=false
+ }else if(reconcileOnNext){
+   beginCorrection(confirmedPosition,predictedPosition)
+ }
  reconcileOnNext=false
  const prev=view;view=next
  if(prev?.phase==='active'){
@@ -83,16 +101,26 @@ async function action(kind:string,extra:Record<string,unknown>={}){
   finally{busy=false;}
 }
 function sendMove(){
-  const me=predictedPosition;if(!me||view?.phase!=='active')return;
+  const me=predictedPosition;if(!me||view?.phase!=='active'||reconcileOnNext||rollback.length)return;
   if(moveBusy){moveQueued=true;return;}
-  if(confirmedPosition&&confirmedPosition.floor===me.floor&&Math.hypot(me.x-confirmedPosition.x,me.z-confirmedPosition.z)<.03)return;
-  const moveCode=code,moveToken=token,moveFloor=confirmedPosition?.floor,x=me.x,z=me.z;
+  const batch=trail.take()
+  if(!batch)return
+  const moveCode=code,moveToken=token,moveFloor=confirmedPosition?.floor
+  moveQueued=trail.points.length>0
   lastMove=performance.now();moveBusy=true;
-  void api('/api/action','POST',{code,compact:1,action:{kind:'move',x,z}}).then(packet=>{
+  void api('/api/action','POST',{code,compact:1,action:batch.action}).then(packet=>{
     if(code!==moveCode||token!==moveToken||view?.phase!=='active'||packet.revision<view.revision)return
     const next=unpackMove(packet,view)
     if(code===moveCode&&token===moveToken&&view?.phase==='active'){if(next.players.find(player=>player.id===next.selfId)?.floor!==moveFloor)playSound('stairs');acceptState(next);}
-  }).catch(()=>{if(code===moveCode&&token===moveToken){reconcileOnNext=true;void poll();}}).finally(()=>{
+  }).catch((err)=>{if(code===moveCode&&token===moveToken&&view?.phase==="active"){
+    rollback=trail.reject(batch)
+    moveQueued=false;reconcileOnNext=true
+    // A definite rejection did not commit. For an ambiguous network failure wait for a fresh snapshot.
+    if(err instanceof Error && ['Blocked','Too fast','Invalid path'].includes(err.message)){
+      keys.clear()
+      if(confirmedPosition&&predictedPosition)beginCorrection(confirmedPosition,predictedPosition)
+    }
+    void poll();}}).finally(()=>{
     moveBusy=false;if(!reconcileOnNext&&moveQueued){moveQueued=false;sendMove();}
   });
 }
@@ -109,7 +137,7 @@ async function enter(mode:'create'|'join'){
     acceptState(data.state);
   }catch(error){toast((error as Error).message);}
 }
-function leave(){code='';token='';view=null;confirmedPosition=null;predictedPosition=null;mapOpen=false;moveQueued=false;paused=false;keys.clear();scene?.destroy();scene=null;sessionStorage.removeItem('zorvyx-code');sessionStorage.removeItem('zorvyx-token');render();}
+function leave(){trail.clear();rollback=[];reconcileOnNext=false;code='';token='';view=null;confirmedPosition=null;predictedPosition=null;mapOpen=false;moveQueued=false;paused=false;keys.clear();scene?.destroy();scene=null;sessionStorage.removeItem('zorvyx-code');sessionStorage.removeItem('zorvyx-token');render();}
 function exitGame(){
   const leavingCode=code,leavingToken=token;
   leave();
@@ -309,13 +337,15 @@ function makeScene(container:HTMLElement){
     }
     const down=(a:string,b:string)=>Number(keys.has(a)||keys.has(b))
     const u=down('d','arrowright')-down('a','arrowleft'),v=down('s','arrowdown')-down('w','arrowup')
-    if(!paused&&!mapOpen&&!me.caught&&!me.ride&&(!me.cursed||elapsed()>8000)&&(u||v)){
+    if(!reconcileOnNext&&rollback.length)correct(p,rollback,correctionSpeed*dt,view.broken)
+    else if(!reconcileOnNext&&!paused&&!mapOpen&&!me.caught&&!me.ride&&(!me.cursed||elapsed()>8000)&&(u||v)){
       const d=dt*(keys.has('shift')?(me.cursed?1.95:1.55):stairs(room(p))?3.1:me.cursed?6:5)/Math.hypot(u,v)
       const x=p.x+d*(u*Math.cos(yaw)+v*Math.sin(yaw)),z=p.z+d*(v*Math.cos(yaw)-u*Math.sin(yaw))
       const q=walk(p,x,z,view.broken)??walk(p,p.x,z,view.broken)??walk(p,x,p.z,view.broken)
       if(q){
         stepDistance+=Math.hypot(q.x-p.x,q.z-p.z)
         if(stepDistance>(stairs(room(q))?.32:keys.has('shift')?.69:me.cursed?1.23:1.17)){stepDistance=0;playSound(stairs(room(q))?'stairs':'step')}
+        trail.record(p,q,view.broken)
         Object.assign(p,q)
       }
       if(now-lastMove>=140)sendMove()

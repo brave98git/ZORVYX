@@ -79,7 +79,7 @@ export function advance(s:GameState,now:number){
  }
  s.tick=now
 }
-export function act(s:GameState,id:string,a:{kind:string;x?:number;z?:number},now:number){
+export function act(s:GameState,id:string,a:{kind:string;x?:number;z?:number;via?:unknown},now:number){
  const p=s.players.find(q=>q.id===id&&!q.bot)
  if(!p)throw Error('Player not available')
  if(a.kind==='leave'){
@@ -116,9 +116,21 @@ export function act(s:GameState,id:string,a:{kind:string;x?:number;z?:number},no
  p.x=l.x;p.z=l.z;p.ride={to,end:now+1700};return
  }
  if(a.kind!=='move')throw Error('Unknown action')
- const x=Number(a.x),z=Number(a.z)
- if(Math.hypot(p.x-x,p.z-z)>Math.max(1,(now-p.lastMove)*.008))throw Error('Too fast')
- const q=walk(p,x,z,s.broken)
- if(!q)throw Error('Blocked')
- Object.assign(p,q);p.lastMove=now;resolve(s,now)
+ // Replay from the authoritative position. Never trust a client floor or starting point.
+ const via=a.via===undefined?[]:a.via
+ if(!Array.isArray(via)||via.length>71)throw Error('Invalid path')
+ const budget=Math.min(12,Math.max(1,(now-p.lastMove)*.008))
+ let distance=0
+ let cursor:Pos={x:p.x,z:p.z,floor:p.floor}
+ for(const point of [...via,[a.x,a.z]]){
+   if(!Array.isArray(point)||point.length!==2||!point.every(Number.isFinite))throw Error('Invalid path')
+   const [x,z]=point
+   distance+=Math.hypot(x-cursor.x,z-cursor.z)
+   if(distance>budget+1e-8)throw Error('Too fast')
+   const step=walk(cursor,x,z,s.broken)
+   if(!step)throw Error('Blocked')
+   cursor=step
+ }
+ // Commit only after the complete path passes.
+ Object.assign(p,cursor);p.lastMove=now;resolve(s,now)
 }

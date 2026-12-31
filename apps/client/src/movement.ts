@@ -1,4 +1,51 @@
 import type { publicState } from '../../../packages/game/src/index'
+import {walk,type Pos} from '../../../packages/game/src/manor.ts'
+
+// Retain corners while combining consecutive straight steps only if the shared
+// collision check also accepts the combined segment.
+export class MoveTrail {
+  points:Pos[]=[]
+  start:Pos|null=null
+  clear(){this.points=[];this.start=null}
+  record(from:Pos,to:Pos,broken:number[]){
+    if(from.x===to.x&&from.z===to.z)return
+    this.start??={...from}
+    const n=this.points.length
+    const base=this.points[n-2]??this.start
+    const dx=from.x-base.x,dz=from.z-base.z,ex=to.x-from.x,ez=to.z-from.z
+    if(n && dx*ex+dz*ez>0 && Math.abs(dx*ez-dz*ex)<1e-10 &&
+       walk(base,to.x,to.z,broken)?.floor===to.floor)this.points.pop()
+    this.points.push({...to})
+  }
+  reject(batch:{origin:Pos;steps:Pos[]}){
+    const back=[batch.origin,...batch.steps,...this.points]
+    this.clear()
+    return back
+  }
+  take(){
+    const origin=this.start
+    if(!origin||!this.points.length)return null
+    const steps=this.points.splice(0,72)
+    const end=steps[steps.length-1]
+    this.start=this.points.length?end:null
+    return {origin,steps,action:{kind:'move',x:end.x,z:end.z,via:steps.slice(0,-1).map(p=>[p.x,p.z])}}
+  }
+}
+
+// Walk back along the accepted local trail. Do not animate through a new obstacle.
+export function correct(p:Pos,back:Pos[],budget:number,broken:number[]){
+  while(back.length){
+    const goal=back[back.length-1],d=Math.hypot(goal.x-p.x,goal.z-p.z)
+    const t=d?Math.min(1,budget/d):1
+    const q=walk(p,p.x+(goal.x-p.x)*t,p.z+(goal.z-p.z)*t,broken)
+    if(!q || (t===1&&q.floor!==goal.floor)){
+      Object.assign(p,back[0]);back.length=0;return
+    }
+    Object.assign(p,t===1?goal:q)
+    if(t<1)return
+    budget-=d;back.pop()
+  }
+}
 type View=ReturnType<typeof publicState>
 type Row=[string,number,number,number,boolean,View['players'][number]['ride']|null]
 type Packet=View|(Omit<View,'players'> & {compact:1;players:Row[]})

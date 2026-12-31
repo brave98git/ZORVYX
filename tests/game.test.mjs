@@ -79,3 +79,47 @@ test('a lift completes each trip after travel time and cannot skip floors',()=>{
  }
  assert.throws(()=>act(s,p.id,{kind:'down'},now))
 })
+
+import {MoveTrail,correct} from '../apps/client/src/movement.ts'
+
+for(const [label,z,broken] of [['open doorway',38.5,[]],['broken door',31.5,[4]]]){
+ test('600 ms delayed turn around a corner through '+label,()=>{
+   const s=round(),p=s.players.find(p=>!p.cursed)
+   const start={x:13.5,z:z-1.5,floor:0}
+   Object.assign(p,start);s.broken=broken
+   const trail=new MoveTrail()
+   let local=start
+   // The previous request is outstanding for 36 frames at 60 Hz.
+   for(let frame=1;frame<=36;frame++){
+     const q=walk(local,start.x+Math.max(0,frame-18)/12,start.z+Math.min(18,frame)/12,broken)
+     assert.ok(q)
+     trail.record(local,q,broken);local=q
+   }
+   const batch=trail.take()
+   assert.deepEqual(batch.action.via,[[13.5,z]])
+   const before={...p}
+   // Version 33's straight chord clips the doorway edge.
+   assert.throws(()=>act(s,p.id,{...batch.action,via:[]},600),/Blocked/)
+   assert.deepEqual(p,before)
+   if(broken.length){
+     s.broken=[]
+     assert.throws(()=>act(s,p.id,batch.action,600),/Blocked/)
+     assert.deepEqual(p,before)
+     s.broken=broken
+   }
+   assert.throws(()=>act(s,p.id,batch.action,300),/Too fast/)
+   assert.deepEqual(p,before)
+   act(s,p.id,JSON.parse(JSON.stringify(batch.action)),600)
+   assert.equal(p.x,15);assert.equal(p.z,z)
+   assert.equal(trail.take(),null)
+   const queued=walk(local,local.x+.1,local.z,broken)
+   trail.record(local,queued,broken)
+   local=queued
+   const back=trail.reject(batch)
+   assert.equal(trail.take(),null,'a rejected route must also discard queued steps')
+   correct(local,back,.3,broken)
+   assert.ok(local.x<15&&local.x>13.5)
+   for(let i=0;i<12;i++)correct(local,back,.3,broken)
+   assert.deepEqual(local,start);assert.equal(back.length,0)
+ })
+}
