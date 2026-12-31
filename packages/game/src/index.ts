@@ -20,7 +20,7 @@ export type SuitColor = typeof SUIT_COLORS[number];
 export type Outfit = typeof OUTFITS[number];
 export type Card = { id:string; painting:StationId; piece:0|1|2|3 };
 export type Phase = 'lobby'|'active'|'ended';
-export type Player = { id:string; token:string; name:string; x:number; z:number; floor:number; bot:boolean; face:Face; suitColor:SuitColor; outfit?:Outfit; cards:Card[]; goal?:StationId; lastMove:number };
+export type Player = { id:string; token:string; name:string; x:number; z:number; floor:number; bot:boolean; face:Face; suitColor:SuitColor; outfit?:Outfit; cursed?:boolean; cards:Card[]; goal?:StationId; lastMove:number };
 export type Trade = { id:string; from:string; to:string; giveCardId:string; takeCardId:string; createdAt:number };
 export type GameState = { layoutVersion:number; code:string; host:string; phase:Phase; players:Player[]; roomCards:Record<StationId,Card[]>; trades:Trade[]; winner:string|null; startedAt:number; updatedAt:number };
 export type Action = { kind:string; x?:number; z?:number; station?:string; cardId?:string; target?:string; giveCardId?:string; takeCardId?:string; tradeId?:string };
@@ -60,7 +60,7 @@ export function publicState(state:GameState,viewer:string,revision=0){
   const me=state.players.find(p=>p.id===viewer);
   return {
     code:state.code,host:state.host,phase:state.phase,updatedAt:state.updatedAt,revision,
-    players:state.players.map(p=>({id:p.id,name:p.name,x:p.x,z:p.z,floor:p.floor,bot:p.bot,face:p.face,suitColor:p.suitColor,outfit:p.outfit??'casual',cards:p.cards,...(p.id===viewer?{goal:p.goal}:{})})),
+    players:state.players.map(p=>({id:p.id,name:p.name,x:p.x,z:p.z,floor:p.floor,bot:p.bot,face:p.face,suitColor:p.suitColor,outfit:p.outfit??'casual',cursed:p.cursed??false,cards:p.cards,...(p.id===viewer?{goal:p.goal}:{})})),
     roomCards:state.roomCards,trades:state.trades.filter(t=>t.from===viewer||t.to===viewer),winner:state.winner,
     selfId:viewer,isHost:state.host===viewer,handLimit:8,goal:me?.goal
   };
@@ -68,11 +68,13 @@ export function publicState(state:GameState,viewer:string,revision=0){
 export function startMatch(state:GameState,actor:Player,now:number){
   if(state.phase!=='lobby'||state.host!==actor.id)throw new Error('Only the host can start the game');
   if(state.players.length<5||state.players.length>12)throw new Error('You need 5 to 12 players to start');
+  const cursedIndex=Math.floor(Math.random()*state.players.length);
   const goals=shuffle([...STATIONS.map(s=>s.id),...STATIONS.map(s=>s.id)]);
   const deck:Card[]=[];
   for(let copy=0;copy<2;copy++)for(const station of STATIONS)for(const piece of [0,1,2,3] as const)
     deck.push({id:crypto.randomUUID(),painting:station.id,piece});
   state.players.forEach((player,index)=>{
+    player.cursed=index===cursedIndex;
     const groundCount=Math.ceil(state.players.length/2);
     player.floor=index>=groundCount?1:0;
     const floorIndex=player.floor===0?index:index-groundCount;
