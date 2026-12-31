@@ -106,3 +106,28 @@ test('idle polls, compact movement, conflicts and timed round end',async()=>{
   assert.equal(row.revision,before+1)
   assert.ok(ended.every(r=>r.data.phase==='ended'&&r.data.revision===before+1))
 })
+
+test('lost movement reply retries the same route without writing twice',async()=>{
+  const {deliverMove}=await import('../apps/client/src/movement.ts')
+  const {code,token}= (await request('/api/rooms','POST',{name:'Sam'})).data
+  for(let i=0;i<4;i++)await request('/api/action','POST',{code,action:{kind:'add-bot'}},token)
+  await request('/api/action','POST',{code,action:{kind:'start'}},token)
+  const row=db.rows.get(code),s=JSON.parse(row.state),p=s.players[0]
+  s.players.forEach((q,i)=>q.cursed=i===1)
+  Object.assign(p,{x:29,z:31.5,floor:0})
+  row.state=JSON.stringify(s)
+  const origin={x:p.x,z:p.z,floor:0},rev=row.revision
+  const send=moveId=>request('/api/action','POST',{code,action:{kind:'move',x:29.5,z:31.5},delivery:{origin,moveId}},token)
+  let calls=0
+  const result=await deliverMove(async()=>{
+    const r=await send('one')
+    if(!calls++)throw new TypeError('Failed to fetch')
+    return r
+  },()=>true,async()=>{})
+  assert.equal(result.status,200)
+  assert.equal(result.data.players[0].x,29.5)
+  assert.equal(row.revision,rev+1)
+  assert.equal(calls,2)
+  assert.equal((await send('late')).data.error,'Stale move')
+  assert.equal(row.revision,rev+1)
+})

@@ -48,7 +48,7 @@ async function measure<T>(t:Timing|undefined,key:'readMs'|'writeMs',task:()=>Pro
   const start=Date.now()
   try{return await task()}finally{t[key]+=Date.now()-start}
 }
-async function mutate(db: Db, code: string, token: string, fn: (state: GameState, id: string) => void, timing?:Timing) {
+async function mutate(db: Db, code: string, token: string, fn: (state: GameState, id: string) => void, timing?:Timing, delivery?:{moveId:string;origin:{x:number;z:number;floor:number}}) {
   for (let attempt = 0; attempt < 5; attempt++) {
     const retryStart=Date.now()
     if(timing && attempt)timing.retries++
@@ -56,6 +56,14 @@ async function mutate(db: Db, code: string, token: string, fn: (state: GameState
     const { state, revision } = await measure(timing,'readMs',()=>load(db, code));
     const actor = state.players.find(p => p.token === token && !p.bot);
     if (!actor) throw new Error('Session expired or not in room');
+    if(delivery){
+      // Compare after each revision conflict too. A delayed duplicate must never replay a route.
+      const {moveId,origin}=delivery
+      if(typeof moveId!=='string'||!moveId||moveId.length>64||!origin)throw Error('Invalid path')
+      if(actor.moveId===moveId)return publicState(state,actor.id,revision)
+      if(actor.floor!==origin.floor||Math.hypot(actor.x-origin.x,actor.z-origin.z)>.00001)throw Error('Stale move')
+      actor.moveId=moveId
+    }
     const now = Date.now();
     advance(state, now);
     fn(state, actor.id);
@@ -138,7 +146,7 @@ export default {
           ? {readMs:0,writeMs:0,retries:0,retryMs:0} : undefined
         let response:Response
         try {
-          const snapshot=await mutate(env.DB, code, token, (state, id) => act(state, id, action as {kind:string}, Date.now()), timing)
+          const snapshot=await mutate(env.DB, code, token, (state, id) => act(state, id, action as {kind:string}, Date.now()), timing, timing ? data.delivery as Parameters<typeof mutate>[5] : undefined)
           // During a round appearances are fixed. Keep the full legacy protocol available.
           response=json(timing && data.compact===1 && snapshot.phase==='active'
             ? {...snapshot,compact:1,players:snapshot.players.map(({id,x,z,floor,caught,ride})=>[id,x,z,floor,caught,ride??null])}

@@ -7,6 +7,14 @@ export class MoveTrail {
   points:Pos[]=[]
   start:Pos|null=null
   clear(){this.points=[];this.start=null}
+  distance(){
+    let prev=this.start,total=0
+    for(const p of this.points){
+      if(prev)total+=Math.hypot(p.x-prev.x,p.z-prev.z)
+      prev=p
+    }
+    return total
+  }
   record(from:Pos,to:Pos,broken:number[]){
     if(from.x===to.x&&from.z===to.z)return
     this.start??={...from}
@@ -63,4 +71,20 @@ export function unpackMove(packet:Packet,current:View):View {
 // Ease into confirmed positions. Large corrections still snap immediately.
 export function remoteStep(dist:number,dt:number,speed:number){
   return dist>3?dist:Math.min(dist*(1-Math.exp(-22*dt)),dt*Math.max(speed,dist*8))
+}
+
+// Keep one logical move in flight, even when a reply is lost.
+export async function deliverMove<T>(send:()=>Promise<T>,active:()=>boolean,
+  wait=(ms:number)=>new Promise<void>(resolve=>setTimeout(resolve,ms))){
+  for(let attempt=0;;attempt++){
+    try{return await send()}
+    catch(error){
+      const reason=error instanceof Error?error.message:''
+      const transient=error instanceof TypeError || (error instanceof Error &&
+        (['TimeoutError','AbortError'].includes(error.name)||['Too fast','Room is busy; retry','Temporary server failure'].includes(reason)))
+      if(!transient||attempt>=2||!active())throw error
+      await wait(attempt===0?180:420)
+      if(!active())throw error
+    }
+  }
 }

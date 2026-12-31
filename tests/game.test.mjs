@@ -123,3 +123,20 @@ for(const [label,z,broken] of [['open doorway',38.5,[]],['broken door',31.5,[4]]
    assert.deepEqual(local,start);assert.equal(back.length,0)
  })
 }
+
+test('running with jitter recovers a 600 ms batch without relaxing collision checks',async()=>{
+ const {deliverMove,MoveTrail}=await import('../apps/client/src/movement.ts')
+ const s=round(),p=s.players.find(p=>!p.cursed)
+ Object.assign(p,{x:29,z:31.5,floor:0,lastMove:600})
+ const trail=new MoveTrail()
+ trail.record(p,{x:32,z:31.5,floor:0},[])
+ assert.equal(trail.distance(),3)
+ const {action}=trail.take()
+ let now=700,attempts=0
+ await deliverMove(async()=>{attempts++;act(s,p.id,action,now)},()=>true,async ms=>{now+=ms})
+ assert.equal(p.x,32)
+ assert.equal(attempts,3)
+ let blocked=0
+ await assert.rejects(deliverMove(async()=>{blocked++;throw Error('Blocked')},()=>true),/Blocked/)
+ assert.equal(blocked,1)
+})

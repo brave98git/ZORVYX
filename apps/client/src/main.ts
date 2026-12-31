@@ -1,4 +1,4 @@
-import {remoteStep,unpackMove,MoveTrail,correct} from './movement'
+import {remoteStep,unpackMove,MoveTrail,correct,deliverMove} from './movement'
 import {gait} from './rig'
 import * as THREE from 'three';
 import {FACES,OUTFITS,SUIT_COLORS,type Face,type SuitColor,type publicState} from '../../../packages/game/src/index'
@@ -28,6 +28,7 @@ let busy=false,lastMove=-Infinity,moveBusy=false,moveQueued=false,reconcileOnNex
 let confirmedPosition:{x:number;z:number;floor:number}|null=null;
 let predictedPosition:{x:number;z:number;floor:number}|null=null;
 const trail=new MoveTrail()
+let inFlightDistance=0
 let rollback:Pos[]=[],correctionSpeed=0
 const keys=new Set<string>();
 const faceLabel:Record<Face,string>={smile:'Happy',wink:'Wink',silly:'Silly',cool:'Cool',surprised:'Wow'};
@@ -39,9 +40,11 @@ function toast(message:string){document.querySelector('.toast')?.remove();const 
 function setLightMode(mode:'day'|'night'){lightMode=mode;localStorage.setItem('zorvyx-light',mode);scene?.setLighting(mode);document.querySelectorAll('[data-light]').forEach(node=>{const selected=(node as HTMLElement).dataset.light===mode;node.classList.toggle('selected',selected);node.setAttribute('aria-pressed',String(selected));});}
 function togglePause(){if(view?.phase!=='active')return;paused=!paused;keys.clear();if(paused){sendMove();mapOpen=false;}playSound('click');renderHud();}
 async function api(path:string,method='GET',payload?:unknown){
-  const timing = (payload as {action?:{kind?:string}}|undefined)?.action?.kind === 'move' && sessionStorage.getItem('zorvyxTiming') === '1'
+  const timingRequest = (payload as {action?:{kind?:string}}|undefined)?.action?.kind === 'move'
+  const timing=timingRequest && sessionStorage.getItem('zorvyxTiming') === '1'
   const start = performance.now()
-  const response=await fetch(path,{method,headers:{'content-type':'application/json',...(token?{authorization:`Bearer ${token}`}:{})},body:payload?JSON.stringify(payload):undefined});
+  const response=await fetch(path,{method,signal:timingRequest||path.startsWith('/api/room?')?AbortSignal.timeout(4000):undefined,headers:{'content-type':'application/json',...(token?{authorization:`Bearer ${token}`}:{})},body:payload?JSON.stringify(payload):undefined});
+  if(response.status>=500)throw Error('Temporary server failure')
   const data=await response.json();
   if(timing){
     const totalMs = Math.round(performance.now()-start)
@@ -63,7 +66,7 @@ function beginCorrection(target:Pos,local:Pos){
    for(let i=rollback.length-1;i>=0;i--){
      const q=rollback[i];distance+=Math.hypot(q.x-prev.x,q.z-prev.z);prev=q
    }
-   correctionSpeed=Math.max(.1,distance/.16)
+   correctionSpeed=Math.max(.1,distance/.28)
    reconcileOnNext=false
 }
 function acceptState(next:View){
@@ -103,12 +106,22 @@ async function action(kind:string,extra:Record<string,unknown>={}){
 function sendMove(){
   const me=predictedPosition;if(!me||view?.phase!=='active'||reconcileOnNext||rollback.length)return;
   if(moveBusy){moveQueued=true;return;}
+  const distance=trail.distance()
   const batch=trail.take()
   if(!batch)return
   const moveCode=code,moveToken=token,moveFloor=confirmedPosition?.floor
   moveQueued=trail.points.length>0
   lastMove=performance.now();moveBusy=true;
-  void api('/api/action','POST',{code,compact:1,action:batch.action}).then(packet=>{
+  inFlightDistance=distance-trail.distance()
+  const delivery={moveId:crypto.randomUUID(),origin:batch.origin}
+  const active=()=>code===moveCode&&token===moveToken&&view?.phase==='active'&&!self()?.caught&&!self()?.ride
+  void deliverMove(async()=>{
+    try{return await api('/api/action','POST',{code:moveCode,compact:1,action:batch.action,delivery})}
+    catch(error){
+      if(sessionStorage.getItem('zorvyxTiming')==='1')console.warn('[movement]',error instanceof Error?error.message:'Request failed')
+      throw error
+    }
+  },active).then(packet=>{
     if(code!==moveCode||token!==moveToken||view?.phase!=='active'||packet.revision<view.revision)return
     const next=unpackMove(packet,view)
     if(code===moveCode&&token===moveToken&&view?.phase==='active'){if(next.players.find(player=>player.id===next.selfId)?.floor!==moveFloor)playSound('stairs');acceptState(next);}
@@ -121,7 +134,7 @@ function sendMove(){
       if(confirmedPosition&&predictedPosition)beginCorrection(confirmedPosition,predictedPosition)
     }
     void poll();}}).finally(()=>{
-    moveBusy=false;if(!reconcileOnNext&&moveQueued){moveQueued=false;sendMove();}
+    inFlightDistance=0;moveBusy=false;if(!reconcileOnNext&&moveQueued){moveQueued=false;sendMove();}
   });
 }
 async function enter(mode:'create'|'join'){
@@ -339,10 +352,11 @@ function makeScene(container:HTMLElement){
     const u=down('d','arrowright')-down('a','arrowleft'),v=down('s','arrowdown')-down('w','arrowup')
     if(!reconcileOnNext&&rollback.length)correct(p,rollback,correctionSpeed*dt,view.broken)
     else if(!reconcileOnNext&&!paused&&!mapOpen&&!me.caught&&!me.ride&&(!me.cursed||elapsed()>8000)&&(u||v)){
-      const d=dt*(keys.has('shift')?(me.cursed?1.95:1.55):stairs(room(p))?3.1:me.cursed?6:5)/Math.hypot(u,v)
+      const remaining=Math.max(0,5-inFlightDistance-trail.distance())
+      const d=Math.min(remaining,dt*(keys.has('shift')?(me.cursed?1.95:1.55):stairs(room(p))?3.1:me.cursed?6:5))/Math.hypot(u,v)
       const x=p.x+d*(u*Math.cos(yaw)+v*Math.sin(yaw)),z=p.z+d*(v*Math.cos(yaw)-u*Math.sin(yaw))
       const q=walk(p,x,z,view.broken)??walk(p,p.x,z,view.broken)??walk(p,x,p.z,view.broken)
-      if(q){
+      if(q&&d>0){
         stepDistance+=Math.hypot(q.x-p.x,q.z-p.z)
         if(stepDistance>(stairs(room(q))?.32:keys.has('shift')?.69:me.cursed?1.23:1.17)){stepDistance=0;playSound(stairs(room(q))?'stairs':'step')}
         trail.record(p,q,view.broken)

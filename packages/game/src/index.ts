@@ -6,7 +6,7 @@ export type Face = typeof FACES[number];
 export type SuitColor = typeof SUIT_COLORS[number];
 export type Outfit = typeof OUTFITS[number];
 
-type Player=Pos & {look:number[];ride?:{end:number,to:number};id:string;token:string;name:string;bot:boolean;face:Face;suitColor:SuitColor;outfit:Outfit;cursed:boolean;caught:boolean;lastMove:number}
+type Player=Pos & {moveId?:string;look:number[];ride?:{end:number,to:number};id:string;token:string;name:string;bot:boolean;face:Face;suitColor:SuitColor;outfit:Outfit;cursed:boolean;caught:boolean;lastMove:number}
 export type GameState={broken:number[];layoutVersion:number;code:string;host:string;phase:'lobby'|'active'|'ended';players:Player[];winner:string|null;startedAt:number;updatedAt:number;tick:number}
 export function makePlayer(id:string,token:string,name:string,now:number,bot=false,face:Face='smile',suitColor:SuitColor='sunny',outfit:Outfit='casual',look:unknown=[]):Player{
  return {look:[0,1,2,3,4].map(i=>Array.isArray(look)&&[0,1,2].includes(look[i])?look[i]:0),id,token,name,bot,face,suitColor,outfit,x:31.5,z:38.5,floor:0,cursed:false,caught:false,lastMove:now}
@@ -15,7 +15,7 @@ export function createRoom(code:string,p:Player,now:number):GameState{
  return {broken:[],layoutVersion:4,code,host:p.id,players:[p],phase:'lobby',startedAt:0,updatedAt:now,tick:now,winner:null}
 }
 export function publicState(s:GameState,viewer:string,revision=0){
- return {...s,players:s.players.map(({token,lastMove,...p})=>p),revision,selfId:viewer,isHost:s.host===viewer,serverTime:Date.now()}
+ return {...s,players:s.players.map(({token,lastMove,moveId,...p})=>p),revision,selfId:viewer,isHost:s.host===viewer,serverTime:Date.now()}
 }
 const distance=(a:Pos,b:Pos)=>Math.hypot(a.x-b.x,a.z-b.z,elevation(a)-elevation(b))
 const key=(p:Pos)=>p.floor*100+cell(p.z)*10+cell(p.x)
