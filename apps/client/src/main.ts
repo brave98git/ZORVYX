@@ -318,7 +318,7 @@ function makeScene(container:HTMLElement){
         if(stepDistance>(stairs(room(q))?.32:keys.has('shift')?.69:me.cursed?1.23:1.17)){stepDistance=0;playSound(stairs(room(q))?'stairs':'step')}
         Object.assign(p,q)
       }
-      if(now-lastMove>180)sendMove()
+      if(now-lastMove>=140)sendMove()
     }
     for(const other of view.players){
       const mesh=meshes.get(other.id);if(!mesh)continue

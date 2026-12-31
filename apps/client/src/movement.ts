@@ -15,5 +15,5 @@ export function unpackMove(packet:Packet,current:View):View {
 
 // Ease into confirmed positions. Large corrections still snap immediately.
 export function remoteStep(dist:number,dt:number,speed:number){
-  return dist>3?dist:Math.min(dist*(1-Math.exp(-14*dt)),dt*Math.max(speed,dist*5))
+  return dist>3?dist:Math.min(dist*(1-Math.exp(-22*dt)),dt*Math.max(speed,dist*8))
 }
