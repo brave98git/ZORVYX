@@ -1,4 +1,5 @@
 import {gait} from './rig'
+import {animateCharacterGlb,createCharacterGlbInstance} from './character-glb'
 import * as THREE from 'three';
 import {FACES,OUTFITS,SUIT_COLORS,type Face,type SuitColor,type publicState} from '../../../packages/game/src/index'
 import {doors,height,nearbyDoor,nearbyLift,walk,room,plans,names,dirs,opening,stairs,lower,elevation,type Pos} from '../../../packages/game/src/manor'
@@ -257,11 +258,18 @@ function makeScene(container:HTMLElement){
       }
       if(meshes.has(p.id))continue
       const n=OUTFITS.indexOf(p.outfit)
-      const model=asset(p.cursed?0:n+1,p.look)
+      const charId=p.cursed?0:n+1
+      const model=asset(charId,p.look)
       if(p.cursed){model.scale.setScalar(.84)}
       movement.set(p.id,gait(model))
       model.rotation.y=Math.PI
       const mesh=new THREE.Group();mesh.add(model);world.add(mesh);meshes.set(p.id,mesh)
+      void createCharacterGlbInstance(charId).then(glb=>{
+       if(!meshes.has(p.id))return
+       if(p.cursed)glb.scale.setScalar(.84)
+       glb.rotation.y=Math.PI
+       mesh.remove(model);mesh.add(glb);movement.set(p.id,animateCharacterGlb(glb,p.cursed))
+      }).catch(()=>{})
       const r=p.cursed?2.3:.96
       const shadow=new THREE.Mesh(new THREE.PlaneGeometry(r,r*.86),contact)
       shadow.rotation.x=-Math.PI/2;shadow.position.y=.052;mesh.add(shadow)

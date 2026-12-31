@@ -1,7 +1,7 @@
 import {createRoot} from 'react-dom/client'
 import {useEffect,useRef,useState} from 'react'
 import {MotionConfig,motion,useReducedMotion} from 'framer-motion'
-import {Viewer,previews,download} from './viewer'
+import {Viewer,previews,download,type LightPreset,type ModelInfo} from './viewer'
 import {catalog,heroes,heights,roles,items,options} from './catalog'
 import {OUTFITS} from '../../../packages/game/src/index'
 import {plans,names,lifts,doors} from '../../../packages/game/src/manor'
@@ -21,7 +21,7 @@ function Icon({name='cube'}:{name?:string}){
 function Logo(){return <a className="sigil" href="#top"><svg width="35" height="41" viewBox="0 0 40 46" fill="#ff6a1a"><path d="M2 6 35 3 13 34 36 30l-6 8-28 4L24 11 8 14zM1 0l10 4-5 1zm36 44-11-4 6-1zM7 16l6 3-5 7zm26 12-6-3 6-7z"/></svg>ZORVYX</a>}
 export const lobbyTheme=fonts
 export const monsterPortrait={backgroundImage:'url('+art+')',backgroundSize:'340% auto',backgroundPosition:'74% 13%'}
-export const portrait=(i:number)=>({backgroundImage:'url('+portraits+')',backgroundSize:'403% 202%',backgroundPosition:(i%4)*100/3+'% '+(i<4?0:100)+'%'})
+export const portrait=(i:number)=>({backgroundImage:'url(/assets/portraits/'+heroes[i].toLowerCase()+'.jpg)',backgroundSize:'cover',backgroundPosition:'50% 10%',backgroundRepeat:'no-repeat'})
 type Props={chart:(f:number)=>string,enter:(mode:'create'|'join')=>void,playerName:string,light:string,setLight:(v:'day'|'night')=>void}
 function Manor({chart}:Pick<Props,'chart'>){
  const [f,floor]=useState(0),[note,select]=useState('Select a marker to see the route.')
@@ -40,9 +40,48 @@ function Showcase({chart,enter,playerName,light,setLight}:Props){
  useEffect(()=>{if(modal)dialog.current?.showModal();else dialog.current?.close()},[modal])
  const inspect=(i:number)=>{change(i);open('viewer')}
  const [running,setRunning]=useState(0)
- const controls=<div className="switches"><button aria-pressed={turn} onClick={()=>spin(!turn)}><Icon name="spin"/>Turntable</button><button aria-pressed={wire} onClick={()=>mesh(!wire)}><Icon/>Wireframe</button>{(modal!=='viewer'||id<=8)&&<><button aria-pressed={running===1.6} onClick={()=>setRunning(running===1.6?0:1.6)}>Walk</button><button aria-pressed={running===3.8} onClick={()=>setRunning(running===3.8?0:3.8)}>Run</button></>}</div>
+ const [grid,setGrid]=useState(true)
+ const [skeleton,setSkeleton]=useState(false)
+ const [speed,setSpeed]=useState(1)
+ const [lightPreset,setLightPreset]=useState<LightPreset>('studio')
+ const [resetKey,setResetKey]=useState(0)
+ const [info,setInfo]=useState<ModelInfo|null>(null)
+ const studioControls=(isChar:boolean)=><div className="tool-groups">
+  {isChar&&<div className="tool-block">
+   <span className="tool-label">ANIMATION</span>
+   <div className="switches seg3">
+    <button aria-pressed={running===0} onClick={()=>setRunning(0)}>Idle</button>
+    <button aria-pressed={running===1.6} onClick={()=>setRunning(1.6)}>Walk</button>
+    <button aria-pressed={running===3.8} onClick={()=>setRunning(3.8)}>Run</button>
+   </div>
+   <label className="slider-row"><span>Speed</span><input type="range" min="0.25" max="2" step="0.05" value={speed} onChange={e=>setSpeed(+e.target.value)}/><b>{speed.toFixed(2)}×</b></label>
+   {info&&<div className={'rig-badge '+(info.rigged?'ready':'static')}>{info.rigged?`Skeletal rig · ${info.clips.length} clips`:'Static mesh · needs rigging for walk/run'}</div>}
+  </div>}
+  <div className="tool-block">
+   <span className="tool-label">DISPLAY</span>
+   <div className="switches grid2">
+    <button aria-pressed={turn} onClick={()=>spin(!turn)}><Icon name="spin"/>Turntable</button>
+    <button aria-pressed={wire} onClick={()=>mesh(!wire)}><Icon/>Wireframe</button>
+    <button aria-pressed={grid} onClick={()=>setGrid(!grid)}>Floor Grid</button>
+    <button onClick={()=>setResetKey(k=>k+1)}>Reset View</button>
+   </div>
+   {info?.rigged&&<button className="outline sm-btn" aria-pressed={skeleton} onClick={()=>setSkeleton(!skeleton)}>{skeleton?'Hide Skeleton':'Show Skeleton'}</button>}
+  </div>
+  <div className="tool-block">
+   <span className="tool-label">LIGHTING</span>
+   <div className="switches grid2">
+    {(['studio','rim','day','night'] as LightPreset[]).map(p=><button key={p} aria-pressed={lightPreset===p} onClick={()=>setLightPreset(p)}>{p[0].toUpperCase()+p.slice(1)}</button>)}
+   </div>
+  </div>
+  {info&&<div className="tool-block stats-grid">
+   <div><span>HEIGHT</span><b>{info.height.toFixed(2)}m</b></div>
+   <div><span>WIDTH</span><b>{info.width.toFixed(2)}m</b></div>
+   <div><span>DEPTH</span><b>{info.depth.toFixed(2)}m</b></div>
+   <div><span>TRIS</span><b>{info.tris.toLocaleString()}</b></div>
+  </div>}
+ </div>
  const dims=<div className="dimensions">{['3.85','2.90','4.20'].map((n,i)=><div key={n}><span>{['HEIGHT','WIDTH','LENGTH'][i]}</span>{n}<em>m</em></div>)}</div>
- const save=(i:number)=><button className="outline" onClick={()=>download(i,looks[i-1])}><Icon name="save"/>Export .GLB</button>
+ const save=(i:number)=><button className="outline export-btn" onClick={()=>download(i,looks[i-1])}><Icon name="save"/>Export .GLB</button>
  return <MotionConfig reducedMotion="user"><div id="top" className="zx" onPointerMove={e=>{const el=(e.target as HTMLElement).closest<HTMLElement>('.tile');if(el){const r=el.getBoundingClientRect();el.style.setProperty('--x',e.clientX-r.x+'px');el.style.setProperty('--y',e.clientY-r.y+'px')}}}>
  <style>{fonts+__utilities+css}</style>
  <header><div className="bar flex items-center justify-between"><Logo/><nav className={navigation?'expanded':''}>{['Roster','Krothar','Manor Map','Armory'].map((n,i)=><a key={n} onClick={()=>menu(false)} href={'#'+['roster','krothar','manor','armory'][i]}>{n}</a>)}</nav><button className="launch" onClick={()=>inspect(0)}><Icon/>Launch 3D Viewer</button><button className="mobile" aria-label="Menu" onClick={()=>menu(!navigation)}><Icon name="menu"/></button></div></header>
@@ -56,19 +95,31 @@ function Showcase({chart,enter,playerName,light,setLight}:Props){
  </div>
  <section id="roster"><small>01 / SURVIVORS</small><div className="flex items-center justify-between flex-wrap gap-4"><h2>Playable roster</h2><div className="switches">{['All','Male','Female'].map((v,i)=><button key={v} aria-pressed={i===filter} onClick={()=>setFilter(i)}>{v}</button>)}</div></div>
  <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">{heroes.map((v,i)=>filter&&filter!==(i<4?1:2)?null:<motion.button {...reveal(i%4)} className="tile" key={v} onClick={()=>{change(i+1);open('custom')}}><div className="portrait" style={portrait(i)}/><div className="label"><strong>{v}</strong><span>{roles[i]} · {heights[i]} cm</span><Icon name="next"/></div></motion.button>)}</div></section>
- <section id="krothar" className="boss"><div className="viewport"><Viewer id={0} rotate={turn} wire={wire} running={running}/>{controls}</div><div><small>02 / BOSS SPOTLIGHT</small><h2>Krothar</h2><p>Bone horns, interlocking armour and a trail of molten cracks. As Krothar, close the gap and catch every survivor before time runs out.</p>{dims}{save(0)}</div></section>
+ <section id="krothar" className="boss"><div className="viewport"><Viewer id={0} rotate={turn} wire={wire} grid={grid} skeleton={skeleton} running={running} speed={speed} lightPreset={lightPreset} resetKey={resetKey} onInfo={setInfo}/><div className="stage-hint">Drag to orbit · Scroll to zoom</div></div><div className="boss-tools"><small>02 / BOSS SPOTLIGHT</small><h2>Krothar</h2><p>Bone horns, interlocking armour and a trail of molten cracks.</p>{studioControls(true)}{save(0)}</div></section>
  <Manor chart={chart}/>
  <section id="armory" ref={arm}><small>04 / WEAPONS & PROPS</small><h2>Armory</h2><div className="arsenal grid grid-cols-2 lg:grid-cols-4 gap-4">{items.map((v,i)=><motion.button {...reveal(i%4)} className="tile" key={v} onClick={()=>inspect(i+9)}>{images[i]&&<img src={images[i]} alt=""/>}<div className="label"><strong>{v}</strong><Icon/></div></motion.button>)}</div></section>
  <footer className="flex items-center justify-between gap-4 flex-wrap"><Logo/><span>GRAND OAKWOOD MANOR</span><button onClick={()=>inspect(0)}><Icon name="save"/>3D Studio / .GLB</button></footer>
- <dialog className={modal||'closed'} ref={dialog} onCancel={()=>open('')} onClick={e=>{if(e.target===dialog.current)open('')}}><div className="inner"><button className="dismiss" aria-label="Close" onClick={()=>open('')}><Icon name="close"/></button>
+ <dialog className={modal||'closed'} ref={dialog} onCancel={()=>open('')} onClick={e=>{if(e.target===dialog.current)open('')}}>{modal==='viewer'?<div className="studio-layout">
+ <div className="studio-stage">
+  <Viewer id={id} look={looks[id-1]} rotate={turn} wire={wire} grid={grid} skeleton={skeleton} running={running} speed={speed} lightPreset={lightPreset} resetKey={resetKey} onInfo={setInfo}/>
+  <div className="stage-badge"><b>{catalog[id]}</b>{id>0&&id<=8&&<span>{roles[id-1]} · {heights[id-1]} cm</span>}{id===0&&<span>Apex Behemoth · 385 cm</span>}</div>
+  <div className="stage-hint">Drag to orbit · Scroll to zoom</div>
+ </div>
+ <aside className="studio-panel">
+  <div className="panel-top"><small>3D STUDIO</small><button className="dismiss-inline" aria-label="Close" onClick={()=>open('')}><Icon name="close"/></button></div>
+  <select aria-label="Choose a model" value={id} onChange={e=>change(+e.target.value)}>{catalog.map((v,i)=><option key={v} value={i}>{v}</option>)}</select>
+  {studioControls(id<=8)}
+  <div className="panel-footer">{save(id)}</div>
+ </aside>
+ </div>:<div className="inner"><button className="dismiss" aria-label="Close" onClick={()=>open('')}><Icon name="close"/></button>
  {modal==='play'?<><small>GRAND OAKWOOD MANOR</small><h3>Enter the hunt</h3><p>5–12 players. Add computer players to practise.</p><label>Your name<input id="player-name" placeholder="Enter your name" maxLength={20} defaultValue={playerName}/></label><label>Hero<select id="outfit" value={OUTFITS[selected]} onChange={e=>pick(e.target.selectedIndex)}>{heroes.map((v,i)=><option key={v} value={OUTFITS[i]}>{v}</option>)}</select></label><input type="hidden" id="look" value={JSON.stringify(looks[selected])}/><label>Lighting<select defaultValue={light} onChange={e=>setLight(e.target.value as 'day'|'night')}><option value="day">Day</option><option value="night">Night</option></select></label>
  <button className="launch" onClick={()=>enter('create')}>Create a room</button><div className="flex gap-3"><input id="room-code" placeholder="Room code" maxLength={6} aria-label="Room code"/><button className="outline" onClick={()=>enter('join')}>Join</button></div></>:modal&&<>
- <small>{modal==='custom'?'CUSTOMISE HERO':'3D STUDIO'}</small>
- <select aria-label="Choose a model" value={id} onChange={e=>change(+e.target.value)}>{catalog.map((v,i)=>modal!=='custom'||(i>0&&i<9)?<option key={v} value={i}>{v}</option>:null)}</select>
- <Viewer id={id} look={looks[id-1]} rotate={modal!=='custom'&&turn} wire={modal!=='custom'&&wire} running={modal==='viewer'?running:0}/>
- {modal==='custom'?<>{Object.entries(options).map(([k,values],i)=><label key={k}>{k}<select aria-label={k} value={looks[id-1][i]} onChange={e=>setLooks(looks.map((l,n)=>n===id-1?l.map((v,j)=>j===i?+e.target.value:v):l))}>{values.map((v,j)=><option value={j} key={v}>{v}</option>)}</select></label>)}<button className="launch" onClick={()=>{pick(id-1);open('play')}}>Play as {catalog[id]}</button></>:controls}
+ <small>CUSTOMISE HERO</small>
+ <select aria-label="Choose a model" value={id} onChange={e=>change(+e.target.value)}>{catalog.map((v,i)=>(i>0&&i<9)?<option key={v} value={i}>{v}</option>:null)}</select>
+ <Viewer id={id} look={looks[id-1]} rotate={false} wire={false} grid={grid} lightPreset={lightPreset}/>
+ {Object.entries(options).map(([k,values],i)=><label key={k}>{k}<select aria-label={k} value={looks[id-1][i]} onChange={e=>setLooks(looks.map((l,n)=>n===id-1?l.map((v,j)=>j===i?+e.target.value:v):l))}>{values.map((v,j)=><option value={j} key={v}>{v}</option>)}</select></label>)}<button className="launch" onClick={()=>{pick(id-1);open('play')}}>Play as {catalog[id]}</button>
  {save(id)}</>}
- </div></dialog>
+ </div>}</dialog>
  </div></MotionConfig>
 }
 export function mount(el:HTMLElement,props:Props){

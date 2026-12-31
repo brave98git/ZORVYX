@@ -48,6 +48,27 @@ const server = createServer(async (incoming, outgoing) => {
       await writeFile('apps/client/assets/game-preview.jpg', image);
       outgoing.writeHead(204); outgoing.end(); return;
     }
+    if (incoming.url === '/assets/krothar.glb' && incoming.method === 'GET') {
+      const glb = await readFile(resolve('apps/client/assets/krothar.glb'));
+      outgoing.writeHead(200, { 'content-type': 'model/gltf-binary', 'cache-control': 'no-cache' });
+      outgoing.end(glb); return;
+    }
+    const heroGlb = incoming.url?.match(/^\/assets\/heroes\/([a-z]+)\.glb$/);
+    if (heroGlb && incoming.method === 'GET') {
+      try {
+        const glb = await readFile(resolve('apps/client/assets/heroes', `${heroGlb[1]}.glb`));
+        outgoing.writeHead(200, { 'content-type': 'model/gltf-binary', 'cache-control': 'no-cache' });
+        outgoing.end(glb); return;
+      } catch { outgoing.writeHead(404); outgoing.end('Not found'); return; }
+    }
+    const portraitImg = incoming.url?.match(/^\/assets\/portraits\/([a-z]+)\.jpg$/);
+    if (portraitImg && incoming.method === 'GET') {
+      try {
+        const jpg = await readFile(resolve('apps/client/assets/portraits', `${portraitImg[1]}.jpg`));
+        outgoing.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'no-cache' });
+        outgoing.end(jpg); return;
+      } catch { outgoing.writeHead(404); outgoing.end('Not found'); return; }
+    }
     const request = new Request(`http://localhost:${port}${incoming.url}`, {
       method: incoming.method,
       headers: incoming.headers,

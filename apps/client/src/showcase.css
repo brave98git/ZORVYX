@@ -52,13 +52,39 @@ body:has(.zx dialog[open]){overflow:hidden}
 .zx .label strong{display:block;margin:0;font-size:21px}
 .zx .label span{display:block;margin-top:8px;color:#cbd5e1;letter-spacing:0}
 .zx .label svg{position:absolute;right:18px;top:40%;color:var(--fire)}
-.zx .boss,.zx .maprow{display:grid;grid-template-columns:1.5fr 1fr;gap:5%;align-items:center;background:#10141c}
+.zx .boss,.zx .maprow{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(290px,360px);gap:32px;align-items:stretch;background:#10141c}
+.zx .boss-tools{display:flex;flex-direction:column;gap:14px;background:#141923;border:1px solid var(--rim);border-radius:14px;padding:24px}
+.zx .boss-tools h2{margin:0;font-size:clamp(32px,3vw,46px)}
+.zx .boss-tools p{margin:0;font-size:14px;line-height:1.6}
 .zx .boss .dimensions{margin-bottom:24px}
-.zx .viewport,.zx .blueprint,.zx dialog .stage{border-radius:14px;background:radial-gradient(ellipse,#263243,#0b0e14);border:1px solid var(--rim);overflow:hidden}
+.zx .viewport,.zx .blueprint,.zx dialog .stage{border-radius:14px;background:radial-gradient(ellipse at 50% 42%,#263243,#090d14 78%);border:1px solid var(--rim);overflow:hidden;position:relative}
 .zx .stage{height:100%;min-height:250px;cursor:grab;overflow:hidden}
+.zx .stage:active{cursor:grabbing}
 .zx canvas{display:block}
-.zx .viewport .stage{height:480px}
-.zx .viewport .switches{justify-content:center;padding:0 0 22px}
+.zx .viewport .stage{height:600px}
+.zx .stage-hint{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);font:500 11px JetBrains,monospace;letter-spacing:.08em;color:#cbd5e1a6;background:#0b0e14a8;border:1px solid #ffffff1c;border-radius:999px;padding:5px 12px;pointer-events:none;white-space:nowrap}
+.zx .stage-badge{position:absolute;top:16px;left:18px;display:flex;flex-direction:column;gap:2px;pointer-events:none;background:#0b0e14a8;border:1px solid #ffffff1f;border-radius:8px;padding:8px 13px;backdrop-filter:blur(8px)}
+.zx .stage-badge b{font:700 18px Cinzel;color:#fff;letter-spacing:.05em}
+.zx .stage-badge span{font:500 11px JetBrains,monospace;color:#cbd5e1;letter-spacing:.08em;text-transform:uppercase}
+.zx .tool-groups{display:grid;gap:11px}
+.zx .tool-block{display:grid;gap:7px;padding-top:10px;border-top:1px solid var(--rim)}
+.zx .tool-block:first-child{border-top:none;padding-top:0}
+.zx .tool-label{font:600 10px JetBrains,monospace;letter-spacing:.18em;color:#94a3b8}
+.zx .seg3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.zx .grid2{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
+.zx .tool-block .switches button{height:33px;padding:0 10px;font-size:12px;width:100%}
+.zx .slider-row{display:grid;grid-template-columns:54px 1fr 44px;align-items:center;gap:8px;font-size:12px;color:#cbd5e1}
+.zx .slider-row input[type=range]{accent-color:var(--fire);cursor:pointer;padding:0;background:transparent;border:none}
+.zx .slider-row b{font:600 11px JetBrains,monospace;color:#f8fafc;text-align:right}
+.zx .rig-badge{font:600 10px JetBrains,monospace;letter-spacing:.03em;padding:5px 8px;border-radius:6px;border:1px solid var(--rim);line-height:1.35}
+.zx .rig-badge.ready{background:#10b9811a;border-color:#10b98166;color:#6ee7b7}
+.zx .rig-badge.static{background:#f59e0b1a;border-color:#f59e0b66;color:#fcd34d}
+.zx .stats-grid{grid-template-columns:repeat(2,1fr);gap:6px}
+.zx .stats-grid div{background:#0f141e;border:1px solid #ffffff12;border-radius:7px;padding:6px 9px}
+.zx .stats-grid span{display:block;font:500 9px JetBrains,monospace;letter-spacing:.14em;color:#94a3b8;margin-bottom:1px}
+.zx .stats-grid b{font:700 12px JetBrains,monospace;color:#f8fafc}
+.zx .sm-btn{height:34px;font-size:12px;width:100%}
+.zx .export-btn{width:100%;height:42px}
 .zx .maprow{margin-top:25px;padding:3%;border-radius:15px}
 .zx .blueprint{position:relative;aspect-ratio:1.5}
 .zx .blueprint svg{width:100%;display:block}
@@ -71,22 +97,33 @@ body:has(.zx dialog[open]){overflow:hidden}
 .zx .arsenal .tile:first-child{grid-column:span 2}
 .zx footer{border-top:1px solid var(--rim);color:#cbd5e1;height:auto;padding-block:35px}
 .zx dialog{background:#141923;border:1px solid #ffffff25;color:white;border-radius:16px;width:min(95%,660px);padding:0;max-height:94dvh}
+.zx dialog.viewer{width:min(96vw,1320px);height:min(90dvh,820px);max-height:94dvh;overflow:hidden}
+.zx .studio-layout{display:grid;grid-template-columns:minmax(0,1fr) 330px;height:100%;min-height:0}
+.zx .studio-stage{position:relative;background:radial-gradient(ellipse at 50% 42%,#263243,#090d14 78%);min-height:0;min-width:0}
+.zx .studio-stage .stage{height:100%;width:100%;border:none;border-radius:0;background:transparent}
+.zx .studio-panel{display:flex;flex-direction:column;gap:11px;padding:16px 18px;background:#111620;border-left:1px solid var(--rim);overflow-y:auto}
+.zx .panel-top{display:flex;align-items:center;justify-content:space-between}
+.zx .dismiss-inline{width:32px;height:32px;border-radius:7px;border:1px solid var(--rim)}
+.zx .studio-panel select{padding:8px 11px;font-size:14px}
+.zx .panel-footer{margin-top:auto;padding-top:6px}
 .zx dialog::backdrop{background:#03050ace;backdrop-filter:blur(7px)}
 .zx dialog.custom{margin:0 0 0 auto;height:100dvh;max-height:100dvh;width:min(100%,460px);border-radius:0}
 .zx dialog.play{width:min(95%,465px)}
 .zx .inner{padding:30px;display:grid;gap:14px}
 .zx .inner h3,.zx .inner p{margin:0}
 .zx .dismiss{position:absolute;top:16px;right:16px;width:36px;height:36px}
-.zx dialog label{display:grid;grid-template-columns:30% 70%;align-items:center;font-size:14px}
+.zx dialog .inner label{display:grid;grid-template-columns:30% 70%;align-items:center;font-size:14px}
 .zx dialog :is(select,input){background:#1c2331;border:1px solid var(--rim);font:500 15px Jakarta;padding:11px;color:white;border-radius:6px;width:100%;min-width:0}
-.zx dialog .stage{height:44dvh}
+.zx dialog .inner .stage{height:44dvh}
 .zx .custom .stage{height:31dvh}
 .zx .custom[open]{animation:slide .34s cubic-bezier(.22,1,.36,1)}
 @keyframes slide{from{transform:translateX(100%)}}
 @media(max-width:950px){
 .zx nav{display:none}.zx nav.expanded{position:absolute;display:grid;top:100%;background:#141923;right:0;padding:28px 60px}
 .zx .mobile{display:flex}.zx .bar .launch{margin-left:auto;margin-right:20px}
-.zx .boss,.zx .maprow{grid-template-columns:1fr;gap:25px}.zx section{padding-block:55px}
+.zx .boss,.zx .maprow{grid-template-columns:1fr;gap:20px}.zx section{padding-block:55px}
+.zx dialog.viewer{height:92dvh;overflow-y:auto}.zx .studio-layout{grid-template-columns:1fr;grid-template-rows:52dvh auto;height:auto}
+.zx .studio-panel{border-left:none;border-top:1px solid var(--rim)}
 .zx .base a{display:none}.zx .orbit{position:static;transform:none}.zx .title p{max-width:46vw}
 .zx .cover{background-position:55% top}.zx .grid{margin-top:20px}
 }
