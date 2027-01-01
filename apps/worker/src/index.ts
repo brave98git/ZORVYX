@@ -1,7 +1,7 @@
-import client from './client-bundle.js';
+import client, {manorMap} from './client-bundle.js';
 import preview from './preview-bundle.js';
 import { goodfishBold, goodfishRegular } from './font-bundle.js';
-import { act, advance, createRoom, FACES, makePlayer, OUTFITS, publicState, SUIT_COLORS, type Face, type GameState, type Outfit, type SuitColor } from '../../../packages/game/src/index';
+import { act, advanceRunner, advance, createRoom, FACES, makePlayer, OUTFITS, publicState, SUIT_COLORS, type Face, type GameState, type Outfit, type SuitColor } from '../../../packages/game/src/index';
 
 type Db = { prepare(sql: string): { bind(...args: unknown[]): { first<T>(): Promise<T | null>; run(): Promise<{ meta?: { changes?: number } }> } } };
 type Env = { DB: Db };
@@ -42,26 +42,48 @@ async function save(db: Db, state: GameState, revision: number) {
     .bind(JSON.stringify(state), state.code, revision).run();
   return (result.meta?.changes ?? 0) === 1;
 }
-async function mutate(db: Db, code: string, token: string, fn: (state: GameState, id: string) => void) {
+type Timing = {readMs:number,writeMs:number,retries:number,retryMs:number}
+async function measure<T>(t:Timing|undefined,key:'readMs'|'writeMs',task:()=>Promise<T>){
+  if(!t)return task()
+  const start=Date.now()
+  try{return await task()}finally{t[key]+=Date.now()-start}
+}
+async function mutate(db: Db, code: string, token: string, fn: (state: GameState, id: string) => void, timing?:Timing, delivery?:{moveId:string;origin:{x:number;z:number;floor:number}}, move?:Parameters<typeof advanceRunner>[2]) {
   for (let attempt = 0; attempt < 5; attempt++) {
-    const { state, revision } = await load(db, code);
+    const retryStart=Date.now()
+    if(timing && attempt)timing.retries++
+    try {
+    const { state, revision } = await measure(timing,'readMs',()=>load(db, code));
     const actor = state.players.find(p => p.token === token && !p.bot);
     if (!actor) throw new Error('Session expired or not in room');
+    if(delivery){
+      // Compare after each revision conflict too. A delayed duplicate must never replay a route.
+      const {moveId,origin}=delivery
+      if(typeof moveId!=='string'||!moveId||moveId.length>64||!origin)throw Error('Invalid path')
+      if(actor.moveId===moveId)return publicState(state,actor.id,revision)
+      if(actor.floor!==origin.floor||Math.hypot(actor.x-origin.x,actor.z-origin.z)>.00001)throw Error('Stale move')
+      actor.moveId=moveId
+    }
     const now = Date.now();
-    advance(state, now);
-    fn(state, actor.id);
+    if(!move||!advanceRunner(state,actor.id,move,now)){
+      advance(state, now);
+      fn(state, actor.id);
+    }
     state.updatedAt = now;
-    if (await save(db, state, revision)) return publicState(state, actor.id, revision + 1);
+    if (await measure(timing,'writeMs',()=>save(db, state, revision))) return publicState(state, actor.id, revision + 1);
+    } finally { if(timing && attempt)timing.retryMs+=Date.now()-retryStart }
   }
   throw new Error('Room is busy; retry');
 }
 
-const page = `<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#182b3a"><title>PROJECT ZORVYX — The Mansion</title><meta name="description" content="Survive the beast in Grand Oakwood Manor."></head><body><div id="app"></div><script type="module" src="/app.js?v=oakwood4"></script></body></html>`;
+const page = `<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#182b3a"><title>PROJECT ZORVYX — The Mansion</title><meta name="description" content="Survive the beast in Grand Oakwood Manor."></head><body><div id="app"></div><script type="module" src="/app.js?v=oakwood5"></script></body></html>`;
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
+    const started=Date.now()
     const url = new URL(request.url);
     if (request.method === 'GET' && url.pathname === '/') return new Response(page, { headers: { 'content-type': 'text/html; charset=utf-8','cache-control':'no-store' } });
+    if (request.method === 'GET' && url.pathname === '/manor-map.js') return new Response(manorMap,{headers:{'content-type':'text/javascript; charset=utf-8','cache-control':'no-cache'}})
     if (request.method === 'GET' && url.pathname === '/app.js') return new Response(client, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' } });
     if (request.method === 'GET' && url.pathname === '/game-preview.jpg') return new Response(Uint8Array.from(atob(preview), c => c.charCodeAt(0)), { headers: { 'content-type': 'image/jpeg', 'cache-control': 'no-store' } });
     if (request.method === 'GET' && url.pathname === '/fonts/goodfish-bd.otf') return new Response(Uint8Array.from(atob(goodfishBold), c => c.charCodeAt(0)), { headers: { 'content-type': 'font/otf', 'cache-control': 'public, max-age=31536000, immutable' } });
@@ -101,14 +123,40 @@ export default {
         const {state,revision}=await load(env.DB,code);
         const actor=state.players.find(player=>player.token===token&&!player.bot);
         if(!actor)throw new Error('Session expired or not in room');
-        if(state.phase==='active'&&Date.now()-state.tick>=240)return json(await mutate(env.DB,code,token,()=>{}));
+        const now=Date.now()
+        if(state.phase==='active'&&now-state.tick>=240){
+          // An idle human-only room needs no heartbeat write between game events.
+          const due=state.players.some(p=>p.bot&&!p.caught||p.ride&&p.ride.end<=now)
+            || now>=state.startedAt+120000
+            || (state.tick<state.startedAt+8000 && now>=state.startedAt+8000)
+          if(due){
+            advance(state,now)
+            state.updatedAt=now
+            if(await save(env.DB,state,revision))return json(publicState(state,actor.id,revision+1))
+            // Another request already advanced the simulation. Never replay a poll.
+            const fresh=await load(env.DB,code)
+            if(!fresh.state.players.some(p=>p.id===actor.id&&p.token===token))throw Error('Session expired or not in room')
+            return json(publicState(fresh.state,actor.id,fresh.revision))
+          }
+        }
         return json(publicState(state,actor.id,revision));
       }
       if (request.method === 'POST' && url.pathname === '/api/action') {
         const data = await body(request); const code = codeOf(data.code); const token = tokenOf(request);
         const action = data.action;
         if (!action || typeof action !== 'object' || Array.isArray(action)) throw new Error('Invalid action');
-        return json(await mutate(env.DB, code, token, (state, id) => act(state, id, action as {kind:string}, Date.now())));
+        const timing = (action as {kind?:string}).kind==='move'
+          ? {readMs:0,writeMs:0,retries:0,retryMs:0} : undefined
+        let response:Response
+        try {
+          const snapshot=await mutate(env.DB, code, token, (state, id) => act(state, id, action as {kind:string}, Date.now()), timing, timing ? data.delivery as Parameters<typeof mutate>[5] : undefined, timing ? action : undefined)
+          // During a round appearances are fixed. Keep the full legacy protocol available.
+          response=json(timing && data.compact===1 && snapshot.phase==='active'
+            ? {...snapshot,compact:1,players:snapshot.players.map(({id,x,z,floor,caught,ride})=>[id,x,z,floor,caught,ride??null])}
+            : snapshot)
+        } catch(cause) { response=error(cause instanceof Error ? cause.message : 'Request failed',400) }
+        if(timing)response.headers.set('X-Move-Timing',JSON.stringify({...timing,workerMs:Date.now()-started}))
+        return response
       }
       return error('Endpoint not found', 404);
     } catch (cause) { return error(cause instanceof Error ? cause.message : 'Request failed', 400); }

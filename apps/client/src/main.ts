@@ -1,3 +1,4 @@
+import {remoteStep,unpackMove,MoveTrail,correct,deliverMove,PredictionWindow,BotPreview} from './movement'
 import {gait} from './rig'
 import {animateCharacterGlb,createCharacterGlbInstance} from './character-glb'
 import * as THREE from 'three';
@@ -24,9 +25,13 @@ const savedSuitColor=sessionStorage.getItem('zorvyx-suit') as SuitColor;
 const selectedFace:Face=FACES.includes(savedFace)?savedFace:'smile';
 const selectedSuitColor:SuitColor=SUIT_COLORS.includes(savedSuitColor)?savedSuitColor:'sunny';
 let lightMode: 'day' | 'night' = localStorage.getItem('zorvyx-light') === 'night' ? 'night' : 'day';
-let busy=false,lastMove=0,moveBusy=false,moveQueued=false,reconcileOnNext=false,lastPhase='';
+let busy=false,lastMove=-Infinity,moveBusy=false,moveQueued=false,reconcileOnNext=false,lastPhase='';
 let confirmedPosition:{x:number;z:number;floor:number}|null=null;
 let predictedPosition:{x:number;z:number;floor:number}|null=null;
+const trail=new MoveTrail()
+let inFlightDistance=0
+let prediction=new PredictionWindow()
+let rollback:Pos[]=[],correctionSpeed=0
 const keys=new Set<string>();
 const faceLabel:Record<Face,string>={smile:'Happy',wink:'Wink',silly:'Silly',cool:'Cool',surprised:'Wow'};
 const suitHex:Record<SuitColor,number>={sunny:0xffc44d,pink:0xff70aa,mint:0x53e2af,blue:0x66b9ff,purple:0xb397ff};
@@ -37,17 +42,47 @@ function toast(message:string){document.querySelector('.toast')?.remove();const 
 function setLightMode(mode:'day'|'night'){lightMode=mode;localStorage.setItem('zorvyx-light',mode);scene?.setLighting(mode);document.querySelectorAll('[data-light]').forEach(node=>{const selected=(node as HTMLElement).dataset.light===mode;node.classList.toggle('selected',selected);node.setAttribute('aria-pressed',String(selected));});}
 function togglePause(){if(view?.phase!=='active')return;paused=!paused;keys.clear();if(paused){sendMove();mapOpen=false;}playSound('click');renderHud();}
 async function api(path:string,method='GET',payload?:unknown){
-  const response=await fetch(path,{method,headers:{'content-type':'application/json',...(token?{authorization:`Bearer ${token}`}:{})},body:payload?JSON.stringify(payload):undefined});
-  const data=await response.json();if(!response.ok)throw new Error(data.error??'Please try again');return data;
+  const timingRequest = (payload as {action?:{kind?:string}}|undefined)?.action?.kind === 'move'
+  const timing=timingRequest && sessionStorage.getItem('zorvyxTiming') === '1'
+  const start = performance.now()
+  const response=await fetch(path,{method,signal:timingRequest||path.startsWith('/api/room?')?AbortSignal.timeout(4000):undefined,headers:{'content-type':'application/json',...(token?{authorization:`Bearer ${token}`}:{})},body:payload?JSON.stringify(payload):undefined});
+  if(response.status>=500)throw Error('Temporary server failure')
+  const data=await response.json();
+  if(timing){
+    const totalMs = Math.round(performance.now()-start)
+    const raw = response.headers.get('X-Move-Timing')
+    try {
+      const server = raw ? JSON.parse(raw) : null
+      console.info('[movement]', {status:response.status,totalMs,...server,
+        networkAndBrowserEstimateMs:server ? totalMs-server.workerMs : null})
+    } catch { console.info('[movement]', {totalMs,status:response.status}) }
+  }
+  if(!response.ok)throw new Error(data.error??'Please try again');return data;
 }
 
+function beginCorrection(target:Pos,local:Pos){
+   let match=rollback.length-1
+   while(match>=0){const p=rollback[match];if(p.floor===target.floor&&Math.hypot(p.x-target.x,p.z-target.z)<.00001)break;match--}
+   rollback=match<0?[target]:[target,...rollback.slice(match+1)]
+   let prev=local,distance=0
+   for(let i=rollback.length-1;i>=0;i--){
+     const q=rollback[i];distance+=Math.hypot(q.x-prev.x,q.z-prev.z);prev=q
+   }
+   correctionSpeed=Math.max(.1,distance/.28)
+   reconcileOnNext=false
+}
 function acceptState(next:View){
  if(view&&next.revision<view.revision)return
  const me=next.players.find(p=>p.id===next.selfId)
  if(!me)return leave()
  offset=next.serverTime-Date.now()
  confirmedPosition=next.phase==='active'?{x:me.x,z:me.z,floor:me.floor}:null
- if(!predictedPosition||!confirmedPosition||reconcileOnNext||me.caught||me.ride||self()?.ride)predictedPosition=confirmedPosition&&{...confirmedPosition}
+ if(!predictedPosition||!confirmedPosition||me.caught||me.ride||self()?.ride){
+   predictedPosition=confirmedPosition&&{...confirmedPosition}
+   trail.clear();rollback=[];moveQueued=false
+ }else if(reconcileOnNext){
+   beginCorrection(confirmedPosition,predictedPosition)
+ }
  reconcileOnNext=false
  const prev=view;view=next
  if(prev?.phase==='active'){
@@ -71,15 +106,38 @@ async function action(kind:string,extra:Record<string,unknown>={}){
   finally{busy=false;}
 }
 function sendMove(){
-  const me=predictedPosition;if(!me||view?.phase!=='active')return;
+  const me=predictedPosition;if(!me||view?.phase!=='active'||reconcileOnNext||rollback.length)return;
   if(moveBusy){moveQueued=true;return;}
-  if(confirmedPosition&&confirmedPosition.floor===me.floor&&Math.hypot(me.x-confirmedPosition.x,me.z-confirmedPosition.z)<.03)return;
-  const moveCode=code,moveToken=token,moveFloor=confirmedPosition?.floor,x=me.x,z=me.z;
+  const distance=trail.distance()
+  const batch=trail.take()
+  if(!batch)return
+  const moveCode=code,moveToken=token,moveFloor=confirmedPosition?.floor
+  moveQueued=trail.points.length>0
   lastMove=performance.now();moveBusy=true;
-  void api('/api/action','POST',{code,action:{kind:'move',x,z}}).then((next:View)=>{
+  inFlightDistance=distance-trail.distance()
+  const delivery={moveId:crypto.randomUUID(),origin:batch.origin}
+  const active=()=>code===moveCode&&token===moveToken&&view?.phase==='active'&&!self()?.caught&&!self()?.ride
+  void deliverMove(async()=>{
+    try{return await api('/api/action','POST',{code:moveCode,compact:1,action:batch.action,delivery})}
+    catch(error){
+      if(sessionStorage.getItem('zorvyxTiming')==='1')console.warn('[movement]',error instanceof Error?error.message:'Request failed')
+      throw error
+    }
+  },active).then(packet=>{
+    if(active())prediction.observe(performance.now()-lastMove)
+    if(code!==moveCode||token!==moveToken||view?.phase!=='active'||packet.revision<view.revision)return
+    const next=unpackMove(packet,view)
     if(code===moveCode&&token===moveToken&&view?.phase==='active'){if(next.players.find(player=>player.id===next.selfId)?.floor!==moveFloor)playSound('stairs');acceptState(next);}
-  }).catch(()=>{if(code===moveCode&&token===moveToken){reconcileOnNext=true;void poll();}}).finally(()=>{
-    moveBusy=false;if(!reconcileOnNext&&moveQueued){moveQueued=false;sendMove();}
+  }).catch((err)=>{if(code===moveCode&&token===moveToken&&view?.phase==="active"){
+    rollback=trail.reject(batch)
+    moveQueued=false;reconcileOnNext=true
+    // A definite rejection did not commit. For an ambiguous network failure wait for a fresh snapshot.
+    if(err instanceof Error && ['Blocked','Too fast','Invalid path'].includes(err.message)){
+      keys.clear()
+      if(confirmedPosition&&predictedPosition)beginCorrection(confirmedPosition,predictedPosition)
+    }
+    void poll();}}).finally(()=>{
+    inFlightDistance=0;moveBusy=false;if(!reconcileOnNext&&moveQueued){moveQueued=false;sendMove();}
   });
 }
 async function enter(mode:'create'|'join'){
@@ -95,7 +153,7 @@ async function enter(mode:'create'|'join'){
     acceptState(data.state);
   }catch(error){toast((error as Error).message);}
 }
-function leave(){code='';token='';view=null;confirmedPosition=null;predictedPosition=null;mapOpen=false;moveQueued=false;paused=false;keys.clear();scene?.destroy();scene=null;sessionStorage.removeItem('zorvyx-code');sessionStorage.removeItem('zorvyx-token');render();}
+function leave(){releaseMap();prediction=new PredictionWindow();trail.clear();rollback=[];reconcileOnNext=false;code='';token='';view=null;confirmedPosition=null;predictedPosition=null;mapOpen=false;moveQueued=false;paused=false;keys.clear();scene?.destroy();scene=null;sessionStorage.removeItem('zorvyx-code');sessionStorage.removeItem('zorvyx-token');render();}
 function exitGame(){
   const leavingCode=code,leavingToken=token;
   leave();
@@ -136,9 +194,46 @@ function chart(f:number){
  return `<svg viewBox="-2 -2 634 424" aria-label="Oakwood floor plan">${squares}${marks}<circle cx="-50" id="locator" r="8" fill="white" stroke="#ff6a1a" stroke-width="4"/></svg>`
 }
 const levels=['Ground floor','Upper floor','Attic']
-let mapped=0,offset=0
+let mapped=0,offset=0,threeMap=false,stacked=false
+type MapModule=typeof import('./manor-map')
+let activeMap:ReturnType<MapModule['mount']>|undefined
+let cameraState:ReturnType<MapModule['home']>|undefined
+let mapGeneration=0
+function releaseMap(){
+ mapGeneration++
+ activeMap?.destroy()
+ activeMap=undefined
+}
+async function displayMap(hud:HTMLElement){
+ releaseMap()
+ const host=hud.querySelector<HTMLElement>('#plan')!
+ const generation=mapGeneration
+ const selection=threeMap&&stacked?-1:mapped
+ hud.querySelectorAll<HTMLElement>('[data-level]').forEach(el=>{
+   el.hidden=el.dataset.level==='-1'&&!threeMap
+   el.setAttribute('aria-pressed',String(Number(el.dataset.level)===selection))
+ })
+ hud.querySelectorAll<HTMLElement>('[data-mode]').forEach(el=>el.setAttribute('aria-pressed',String((el.dataset.mode==='3')===threeMap)))
+ host.classList.toggle('model-view',threeMap)
+ hud.querySelector('.pause-card')?.classList.toggle('model-open',threeMap)
+ const help=hud.querySelector<HTMLElement>('.route-help')!
+ help.textContent=threeMap?'Drag to rotate · Scroll or pinch to zoom · Shift-drag or use two fingers to pan':'Plan your route. Keep moving to stay safe.'
+ if(!threeMap){host.innerHTML=chart(mapped);return}
+ host.textContent='Loading manor…'
+ try{
+   const url='/manor-map.js'
+   const module:MapModule=await import(url)
+   if(generation!==mapGeneration||!host.isConnected||!mapOpen)return
+   cameraState??=module.home(stacked)
+   activeMap=module.mount(host,selection,levels,cameraState)
+   if(predictedPosition&&view)activeMap.update(predictedPosition,view.broken)
+ }catch{
+   if(generation===mapGeneration)host.textContent='3D map unavailable. Switch to 2D or try again.'
+ }
+}
 function elapsed(){return Date.now()+offset-(view?.startedAt??0)}
 function renderHud(){
+ releaseMap()
  const hud=document.querySelector<HTMLElement>('#hud')!
  const me=self()!
  const symbol=(path:string)=>`<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke-width="1.7" stroke-linejoin="round"><path d="${path}"/></svg>`
@@ -148,7 +243,7 @@ function renderHud(){
  <div class="oakfoot"><span id="hint"></span><span class="control-note"><kbd>W A S D</kbd> Run <i>·</i> <kbd>Shift</kbd> Walk <i>·</i> Drag to look</span></div>
  <div class="touch-controls"><button data-key="w">▲</button><div><button data-key="a">◀</button><button data-key="s">▼</button><button data-key="d">▶</button></div><div><button data-action="up">E ↑</button><button data-action="down">Q ↓</button><button data-action="break">F ✕</button></div></div>
  ${paused||mapOpen?`<div class="game-modal"><div class="modal-card pause-card" role="dialog" aria-modal="true" aria-label="${mapOpen?'Manor map':'Game menu'}"><div class="modal-top"><span>${mapOpen?'EXPLORE THE ESTATE':'GAME SETTINGS'}</span><button id="back" aria-label="Resume game">Resume ↗</button></div>
- ${mapOpen?`<h2>Grand Oakwood Manor</h2><p>Plan your route. Keep moving to stay safe.</p><div class="floor-tabs">${levels.map((l,i)=>`<button class="setting-toggle" data-level="${i}" aria-pressed="${mapped===i}">${l}</button>`).join('')}</div><div id="plan"></div><div class="map-legend"><span><i class="you"></i>You</span><span><i class="lift"></i>Lift</span><span><i class="stair"></i>Stairs</span><span><i class="door"></i>Breakable door</span></div><p class="map-help">Walk onto stairs to climb. <kbd>E</kbd> Lift up · <kbd>Q</kbd> Lift down · <kbd>F</kbd> Break door</p>`:`<h2>Game menu</h2><p>Room <strong>${escape(code)}</strong> · The round keeps running.</p><div class="pause-links"><button id="sound"><small>AUDIO</small>Sound ${soundEnabled()?'on':'off'}</button><button id="light"><small>ATMOSPHERE</small>${lightMode==='day'?'Daylight':'Night'}</button><button id="photo"><small>CAPTURE</small>Save photo</button><button id="fov"><small>CAMERA</small>Field of view ${scene?.fov()}°</button></div><div class="howto"><h3>How to play</h3><p>Run with WASD. Hold Shift to walk. Drag to look. Use stairs or lifts to change floors. The beast catches survivors by getting close.</p></div>`}
+ ${mapOpen?`<div class="map-heading"><h2>Grand Oakwood Manor</h2><div class="map-mode" role="group" aria-label="Map view"><button data-mode="2">2D</button><button data-mode="3">3D</button></div></div><p class="route-help"></p><div class="floor-tabs">${levels.map((l,i)=>`<button class="setting-toggle" data-level="${i}" aria-pressed="${mapped===i}">${l}</button>`).join('')}<button class="setting-toggle" data-level="-1" hidden>All floors</button></div><div id="plan"></div><div class="map-legend"><span><i class="you"></i>You</span><span><i class="lift"></i>Lift</span><span><i class="stair"></i>Stairs</span><span><i class="door"></i>Breakable door</span><span class="secret-key"><i></i>Secret passage</span></div><p class="map-help">Walk onto stairs to climb. <kbd>E</kbd> Lift up · <kbd>Q</kbd> Lift down · <kbd>F</kbd> Break door</p>`:`<h2>Game menu</h2><p>Room <strong>${escape(code)}</strong> · The round keeps running.</p><div class="pause-links"><button id="sound"><small>AUDIO</small>Sound ${soundEnabled()?'on':'off'}</button><button id="light"><small>ATMOSPHERE</small>${lightMode==='day'?'Daylight':'Night'}</button><button id="photo"><small>CAPTURE</small>Save photo</button><button id="fov"><small>CAMERA</small>Field of view ${scene?.fov()}°</button></div><div class="howto"><h3>How to play</h3><p>Run with WASD. Hold Shift to walk. Drag to look. Use stairs or lifts to change floors. The beast catches survivors by getting close.</p></div>`}
  <button id="quit" class="pause-leave">Leave game <span>↗</span></button></div></div>`:''}`
  hud.querySelectorAll<HTMLElement>('[data-hero]').forEach(el=>Object.assign(el.style,el.dataset.hero==='-1'?monsterPortrait:portrait(Number(el.dataset.hero))))
  hud.querySelectorAll<HTMLButtonElement>('[data-action]').forEach(el=>el.onclick=()=>action(el.dataset.action!))
@@ -157,12 +252,22 @@ function renderHud(){
  bind('photo',savePhoto);bind('sound',()=>{setSoundEnabled(!soundEnabled());renderHud()})
  bind('light',()=>{setLightMode(lightMode==='day'?'night':'day');renderHud()})
  bind('fov',()=>{scene?.cycleFov();renderHud()})
- const draw=()=>{hud.querySelector('#plan')!.innerHTML=chart(mapped);hud.querySelectorAll<HTMLElement>('[data-level]').forEach(el=>el.setAttribute('aria-pressed',String(Number(el.dataset.level)===mapped)))}
- if(mapOpen)draw()
- hud.querySelectorAll<HTMLButtonElement>('[data-level]').forEach(b=>b.onclick=()=>{mapped=Number(b.dataset.level);draw()})
- hud.querySelectorAll<HTMLButtonElement>('[data-key]').forEach(b=>{b.onpointerdown=()=>keys.add(b.dataset.key!);b.onpointerup=b.onpointerleave=b.onpointercancel=()=>keys.delete(b.dataset.key!)})
+ if(mapOpen)void displayMap(hud)
+ hud.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach(b=>b.onclick=()=>{
+   threeMap=b.dataset.mode==='3'
+   if(!threeMap){stacked=false;cameraState=undefined}
+   void displayMap(hud)
+ })
+ hud.querySelectorAll<HTMLButtonElement>('[data-level]').forEach(b=>b.onclick=()=>{
+   const f=Number(b.dataset.level)
+   if(stacked!==(f===-1))cameraState=undefined
+   stacked=f===-1
+   if(!stacked)mapped=f
+   void displayMap(hud)
+ })
+ hud.querySelectorAll<HTMLButtonElement>('[data-key]').forEach(b=>{b.onpointerdown=()=>keys.add(b.dataset.key!);b.onpointerup=b.onpointerleave=b.onpointercancel=()=>{if(keys.delete(b.dataset.key!))sendMove()}})
 }
-function toggleMap(){playSound('click');mapped=predictedPosition?.floor??0;mapOpen=!mapOpen;paused=false;keys.clear();renderHud()}
+function toggleMap(){stacked=false;cameraState=undefined;playSound('click');mapped=predictedPosition?.floor??0;mapOpen=!mapOpen;paused=false;keys.clear();renderHud()}
 function updateHud(p:Pos){
  const me=self()!,t=elapsed(),left=Math.max(0,Math.ceil(120-t/1000))
  const write=(id:string,value:string)=>{const e=document.getElementById(id);if(e&&e.textContent!==value)e.textContent=value}
@@ -170,7 +275,8 @@ function updateHud(p:Pos){
  write('hint',me.caught?'Press Esc to leave the game':me.ride?'Lift moving…':nearbyLift(p)?[p.floor<2?'E · Go up':'',p.floor>0?'Q · Go down':''].filter(Boolean).join('   /   '):nearbyDoor(p,view!.broken)>=0?'F · Smash door':stairs(room(p))?'Keep moving to climb or go down':'Walk onto stairs to climb')
  write('clock',Math.floor(left/60)+':'+String(left%60).padStart(2,'0'))
  write('goal',me.caught?'You were caught':t<8000?'Beast released in '+Math.ceil(8-t/1000)+'s':(me.cursed?'Catch the survivors':'Avoid the beast')+' · '+view!.players.filter(q=>!q.cursed&&!q.caught).length+' left')
- if(mapOpen)for(const i of view!.broken)document.querySelector('[data-door="'+i+'"]')?.remove()
+ if(activeMap)activeMap.update(p,view!.broken)
+ else if(mapOpen)for(const i of view!.broken)document.querySelector('[data-door="'+i+'"]')?.remove()
  document.getElementById('clock')?.classList.toggle('urgent',left<=20)
  const dot=document.querySelector('#locator')
  if(dot){dot.setAttribute('visibility',mapped===p.floor?'visible':'hidden');dot.setAttribute('cx',String(p.x*10));dot.setAttribute('cy',String(p.z*10))}
@@ -181,7 +287,7 @@ function renderGame(){
 }
 function render(){
   const phase=view?.phase??'home';
-  if(phase!==lastPhase){window.scrollTo(0,0);keys.clear();if(scene){scene.destroy();scene=null;mapOpen=false;paused=false;}}
+  if(phase!==lastPhase){releaseMap();threeMap=stacked=false;cameraState=undefined;window.scrollTo(0,0);keys.clear();if(scene){scene.destroy();scene=null;mapOpen=false;paused=false;}}
   unmount?.();unmount=undefined
   lastPhase=phase;
   if(phase==='home')renderHome();else if(phase==='lobby')renderLobby();else if(phase==='ended')renderEnded();else renderGame();
@@ -236,24 +342,27 @@ function makeScene(container:HTMLElement){
   const meshes=new Map<string,THREE.Group>()
   const movement=new Map<string,ReturnType<typeof gait>>()
   // Use measured distance and snapshot timing so limbs keep moving between packets.
-  const samples=new Map<string,{x:number,z:number,time:number,speed:number}>()
+  const preview=new BotPreview()
+  const gaitTime=new Map<string,number>()
+  const samples=new Map<string,{x:number,z:number,time:number,speed:number,received:number}>()
   const shade=document.createElement('canvas');shade.width=shade.height=64
   const brush=shade.getContext('2d')!,gradient=brush.createRadialGradient(32,32,0,32,32,32)
   gradient.addColorStop(0,'#090505dc');gradient.addColorStop(1,'#09050500');brush.fillStyle=gradient;brush.fillRect(0,0,64,64)
   const contact=new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(shade),transparent:true,depthWrite:false})
   let previous=performance.now(),lastPulse=0,released=false
   function update(next:View){
+    preview.reset(next,performance.now())
     for(const p of next.players){
       if(p.id===next.selfId)continue
       const old=samples.get(p.id)
       const time=next.serverTime
-      if(!old)samples.set(p.id,{x:p.x,z:p.z,time,speed:0})
+      if(!old)samples.set(p.id,{x:p.x,z:p.z,time,speed:0,received:performance.now()})
       else if(time>old.time){
        const d=Math.hypot(p.x-old.x,p.z-old.z)
        if(d>.015){
         const elapsed=Math.max(40,time-old.time)
         const speed=Math.min(p.cursed?6:5,d*1000/elapsed)
-        samples.set(p.id,{x:p.x,z:p.z,time,speed:old.speed?old.speed*.32+speed*.68:speed})
+        samples.set(p.id,{x:p.x,z:p.z,time,received:performance.now(),speed:old.speed?old.speed*.32+speed*.68:speed})
        }else if(time-old.time>390)old.speed=0
       }
       if(meshes.has(p.id))continue
@@ -286,7 +395,7 @@ function makeScene(container:HTMLElement){
     const duration=now-previous
     const dt=THREE.MathUtils.clamp(duration/1000,0,.12);previous=now
     if(duration>0&&duration<600)frameCost+=.105*(duration-frameCost)
-    if(now-sinceResize>1800){
+    if(now-sinceResize>(frameCost>35?600:1800)){
      const ratio=renderer.getPixelRatio()
      const next=THREE.MathUtils.clamp(ratio+(frameCost>35?-.17:frameCost<18?.08:0),.65,maxScale)
      if(Math.abs(next-ratio)>.01)renderer.setPixelRatio(next)
@@ -302,30 +411,35 @@ function makeScene(container:HTMLElement){
     }
     const down=(a:string,b:string)=>Number(keys.has(a)||keys.has(b))
     const u=down('d','arrowright')-down('a','arrowleft'),v=down('s','arrowdown')-down('w','arrowup')
-    if(!paused&&!mapOpen&&!me.caught&&!me.ride&&(!me.cursed||elapsed()>8000)&&(u||v)){
-      const d=dt*(keys.has('shift')?(me.cursed?1.95:1.55):stairs(room(p))?3.1:me.cursed?6:5)/Math.hypot(u,v)
+    if(!reconcileOnNext&&rollback.length)correct(p,rollback,correctionSpeed*dt,view.broken)
+    else if(!reconcileOnNext&&!paused&&!mapOpen&&!me.caught&&!me.ride&&(!me.cursed||elapsed()>8000)&&(u||v)){
+      const outstanding=inFlightDistance+trail.distance()
+      const d=prediction.step(dt*(keys.has('shift')?(me.cursed?1.95:1.55):stairs(room(p))?3.1:me.cursed?6:5),outstanding,inFlightDistance)/Math.hypot(u,v)
       const x=p.x+d*(u*Math.cos(yaw)+v*Math.sin(yaw)),z=p.z+d*(v*Math.cos(yaw)-u*Math.sin(yaw))
       const q=walk(p,x,z,view.broken)??walk(p,p.x,z,view.broken)??walk(p,x,p.z,view.broken)
-      if(q){
+      if(q&&d>0){
         stepDistance+=Math.hypot(q.x-p.x,q.z-p.z)
         if(stepDistance>(stairs(room(q))?.32:keys.has('shift')?.69:me.cursed?1.23:1.17)){stepDistance=0;playSound(stairs(room(q))?'stairs':'step')}
+        trail.record(p,q,view.broken)
         Object.assign(p,q)
       }
-      if(now-lastMove>140)sendMove()
+      if(now-lastMove>=140)sendMove()
     }
+    const fraction=preview.sample(now,view.selfId,p)
     for(const other of view.players){
       const mesh=meshes.get(other.id);if(!mesh)continue
       mesh.visible=!other.caught&&Math.abs(elevation(other)-elevation(p))<4.5&&Math.hypot(other.x-p.x,other.z-p.z)<25
       if(!mesh.visible){mesh.position.set(other.x,elevation(other)+rideHeight(other),other.z);continue}
-      const dx=other.x-mesh.position.x,dz=other.z-mesh.position.z
+      const sample=samples.get(other.id)!
+      const target=other.bot?preview.target(other,fraction):other
+      const dx=target.x-mesh.position.x,dz=target.z-mesh.position.z
       const dist=Math.hypot(dx,dz)
       if(dist>.045){
        const angle=Math.atan2(-dx,-dz)-mesh.rotation.y
        mesh.rotation.y+=Math.atan2(Math.sin(angle),Math.cos(angle))*(1-Math.exp(-16*dt))
       }
-      const sample=samples.get(other.id)!
-      const speed=Date.now()+offset-sample.time<430?sample.speed:0
-      const pace=dist>3?dist:Math.min(dist,dt*Math.max(speed,dist*4.4))
+      const speed=other.bot?(other.cursed?4.1:3.65):now-sample.received<750?sample.speed:0
+      const pace=remoteStep(dist,dt,speed)
       if(dist>.001){
        mesh.position.x+=dx*pace/dist;mesh.position.z+=dz*pace/dist
       }
@@ -334,7 +448,14 @@ function makeScene(container:HTMLElement){
       const ground={floor:other.floor,x:mesh.position.x,z:mesh.position.z}
       const y=stairs(room(ground))?elevation(ground):elevation(other)
       mesh.position.y=THREE.MathUtils.damp(mesh.position.y,y+rideHeight(other),22,dt)
-      movement.get(other.id)?.(dt,other.ride||dist>3?0:Math.min(other.cursed?6:5,pace/Math.max(dt,.001)))
+      // Distant runners still move every frame. Only sample their limb poses less frequently.
+      const poseDt=(gaitTime.get(other.id)??0)+dt
+      if(!other.cursed&&Math.hypot(target.x-p.x,target.z-p.z)>12&&poseDt<1/24){
+        gaitTime.set(other.id,poseDt)
+      }else{
+        movement.get(other.id)?.(poseDt,other.ride?0:Math.min(other.cursed?6:5,pace/Math.max(dt,.001)))
+        gaitTime.set(other.id,0)
+      }
     }
     const dy=rideHeight(me)
 
@@ -370,6 +491,11 @@ document.addEventListener('keydown',e=>{
 })
 window.addEventListener('blur',()=>{keys.clear();sendMove()})
 document.addEventListener('keyup',event=>{const key=event.key.toLowerCase();keys.delete(key);if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(key))sendMove();});
-async function poll(){if(code&&token){const pollingCode=code,pollingToken=token;try{const next=await api(`/api/room?code=${encodeURIComponent(code)}`) as View;if(code===pollingCode&&token===pollingToken)acceptState(next);}catch(error){if(code!==pollingCode||token!==pollingToken)return;const message=(error as Error).message;if(message.includes('old game')||message.includes('old map')||message.includes('Session')){leave();toast('Please make a new room for the mansion game.');}else if(!view)toast(message);}}}
-poll();setInterval(()=>{if(view?.phase!=='ended')void poll()},350);render();
+let polling=false
+async function poll(){
+ if(polling||!code||!token)return
+ polling=true
+ try {const pollingCode=code,pollingToken=token;try{const next=await api(`/api/room?code=${encodeURIComponent(code)}`) as View;if(code===pollingCode&&token===pollingToken)acceptState(next);}catch(error){if(code!==pollingCode||token!==pollingToken)return;const message=(error as Error).message;if(message.includes('old game')||message.includes('old map')||message.includes('Session')){leave();toast('Please make a new room for the mansion game.');}else if(!view)toast(message);}} finally { polling=false }
+}
+poll();setInterval(()=>{if(view?.phase!=='ended' && !(view?.phase==='active' && !reconcileOnNext && (performance.now()-lastMove<350 || (moveBusy&&performance.now()-lastMove<1200&&view.players.every(p=>p.bot||p.id===view!.selfId)))))void poll()},350);render();
 

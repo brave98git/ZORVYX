@@ -6,7 +6,7 @@ export type Face = typeof FACES[number];
 export type SuitColor = typeof SUIT_COLORS[number];
 export type Outfit = typeof OUTFITS[number];
 
-type Player=Pos & {look:number[];ride?:{end:number,to:number};id:string;token:string;name:string;bot:boolean;face:Face;suitColor:SuitColor;outfit:Outfit;cursed:boolean;caught:boolean;lastMove:number}
+type Player=Pos & {moveId?:string;look:number[];ride?:{end:number,to:number};id:string;token:string;name:string;bot:boolean;face:Face;suitColor:SuitColor;outfit:Outfit;cursed:boolean;caught:boolean;lastMove:number}
 export type GameState={broken:number[];layoutVersion:number;code:string;host:string;phase:'lobby'|'active'|'ended';players:Player[];winner:string|null;startedAt:number;updatedAt:number;tick:number}
 export function makePlayer(id:string,token:string,name:string,now:number,bot=false,face:Face='smile',suitColor:SuitColor='sunny',outfit:Outfit='casual',look:unknown=[]):Player{
  return {look:[0,1,2,3,4].map(i=>Array.isArray(look)&&[0,1,2].includes(look[i])?look[i]:0),id,token,name,bot,face,suitColor,outfit,x:31.5,z:38.5,floor:0,cursed:false,caught:false,lastMove:now}
@@ -15,7 +15,7 @@ export function createRoom(code:string,p:Player,now:number):GameState{
  return {broken:[],layoutVersion:4,code,host:p.id,players:[p],phase:'lobby',startedAt:0,updatedAt:now,tick:now,winner:null}
 }
 export function publicState(s:GameState,viewer:string,revision=0){
- return {...s,players:s.players.map(({token,lastMove,...p})=>p),revision,selfId:viewer,isHost:s.host===viewer,serverTime:Date.now()}
+ return {...s,players:s.players.map(({token,lastMove,moveId,...p})=>p),revision,selfId:viewer,isHost:s.host===viewer,serverTime:Date.now()}
 }
 const distance=(a:Pos,b:Pos)=>Math.hypot(a.x-b.x,a.z-b.z,elevation(a)-elevation(b))
 const key=(p:Pos)=>p.floor*100+cell(p.z)*10+cell(p.x)
@@ -32,31 +32,69 @@ for(const [id,p] of nodes){
  }
  edges.set(id,links)
 }
-function botStep(p:Player,targets:Player[],dt:number,broken:number[]){
- const next=new Map<number,number>(),queue=targets.map(key)
- for(const k of queue)next.set(k,k)
- if(p.cursed)for(const k of queue)for(const n of edges.get(k)??[])if(!next.has(n)){next.set(n,k);queue.push(n)}
+type Agent=Pick<Player,'id'|'x'|'z'|'floor'|'cursed'|'bot'|'caught'>
+// Share movement only. Catch decisions and door changes remain server-side.
+export function stepBots(players:Agent[],dt:number,broken:number[],released:boolean,preview=false){
+ const beast=players.find(p=>p.cursed)
+ if(!beast)return
+ const reserved=new Map<number,number>()
+ for(const p of players)if(p.bot&&!p.caught&&(!p.cursed||released)){
+   botStep(p,players,beast,dt,broken,reserved,preview)
+ }
+}
+function botStep(p:Agent,players:Agent[],beast:Agent,dt:number,broken:number[],reserved:Map<number,number>,preview:boolean){
  const id=key(p),centre=nodes.get(id)!
  let dest:Pos=centre
  if(p.cursed){
+ const targets=players.filter(a=>!a.caught&&!a.cursed)
+ const next=new Map<number,number>(),queue=targets.map(key)
+ for(const k of queue)next.set(k,k)
+ for(const k of queue)for(const n of edges.get(k)??[])if(!next.has(n)){next.set(n,k);queue.push(n)}
  const target=targets.find(t=>key(t)===id)
  dest=target??nodes.get(next.get(id)??id)!
  }else{
  const options=[...(edges.get(id)??[]),id]
- const score=(n:number)=>distance(nodes.get(n)!,targets[0])
- dest=nodes.get(options.sort((a,b)=>score(b)-score(a))[0])!
+ // Prefer a different exit when it is comparably safe. Keep the same
+ // ordering each tick so equal choices do not cause random direction changes.
+ let best=-Infinity,choice=id
+ for(const n of options){
+   const score=distance(nodes.get(n)!,beast)-Math.min(6,(reserved.get(n)??0)*4)
+   if(score>best){best=score;choice=n}
+ }
+ reserved.set(choice,(reserved.get(choice)??0)+1)
+ dest=nodes.get(choice)!
  }
  const step=(to:Pos)=>{
  const t=Math.min(1,dt*(p.cursed?4.1:3.65)/Math.max(.001,Math.hypot(to.x-p.x,to.z-p.z)))
  const x=p.x+(to.x-p.x)*t,z=p.z+(to.z-p.z)*t
- if(!walk(p,x,z,broken)&&walk(p,x,z)){
- const i=nearbyDoor(p,broken);if(i>=0)broken.push(i)
+ let q=walk(p,x,z,broken)
+ if(!preview&&!q&&walk(p,x,z)){
+   const i=nearbyDoor(p,broken)
+   if(i>=0){broken.push(i);q=walk(p,x,z,broken)}
  }
- return walk(p,x,z,broken)
+ return q
  }
  // Return to the centre line before turning into a narrow doorway.
  if(dest!==centre&&key(dest)!==id&&Math.abs((dest.x-centre.x)*(p.z-centre.z)-(dest.z-centre.z)*(p.x-centre.x))>5)dest=centre
- Object.assign(p,step(dest)??step(centre)??{})
+ const q=step(dest)??step(centre)
+ if(!q)return
+ if(!p.cursed&&!stairs(room(p))&&p.floor===q.floor){
+   // Sidestep instead of stacking at a shared exit. Never push another actor.
+   const near=players.filter(a=>a!==p&&a.bot&&!a.cursed&&!a.caught&&a.floor===p.floor&&Math.hypot(p.x-a.x,p.z-a.z)<1.5)
+   if(near.length){
+     const gap=(v:Pos)=>Math.min(...near.map(a=>Math.hypot(v.x-a.x,v.z-a.z)))
+     if(gap(q)<.92){
+       let best=gap(q),pick=q
+       const heading=Math.atan2(q.z-p.z,q.x-p.x)
+       for(const angle of [1.05,-1.05,1.57,-1.57]){
+         const side=walk(p,p.x+dt*3.65*Math.cos(heading+angle),p.z+dt*3.65*Math.sin(heading+angle),broken)
+         if(side&&side.floor===p.floor&&!stairs(room(side))&&gap(side)>best+.01){best=gap(side);pick=side}
+       }
+       Object.assign(p,pick);return
+     }
+   }
+ }
+ Object.assign(p,q)
 }
 function resolve(s:GameState,now:number){
  const beast=s.players.find(p=>p.cursed)
@@ -67,19 +105,17 @@ function resolve(s:GameState,now:number){
  }
  if(s.winner)s.phase='ended'
 }
-export function advance(s:GameState,now:number){
+export function advance(s:GameState,now:number,beforeBots?:(time:number)=>void){
  if(s.phase!=='active')return
- const beast=s.players.find(p=>p.cursed)!
  for(let t=Math.max(s.tick,now-1000);t<now&&s.phase==='active';t+=100){
+ beforeBots?.(Math.min(now,t+100))
  for(const p of s.players)if(p.ride&&p.ride.end<=now){p.floor=p.ride.to;delete p.ride;p.lastMove=now}
- for(const p of s.players)if(p.bot&&!p.caught&&(!p.cursed||t>=s.startedAt+8000)){
- botStep(p,p.cursed?s.players.filter(a=>!a.caught&&!a.cursed):[beast],Math.min(100,now-t)/1000,s.broken)
- }
+ stepBots(s.players,Math.min(100,now-t)/1000,s.broken,t>=s.startedAt+8000)
  resolve(s,Math.min(now,t+100))
  }
  s.tick=now
 }
-export function act(s:GameState,id:string,a:{kind:string;x?:number;z?:number},now:number){
+export function act(s:GameState,id:string,a:{kind:string;x?:number;z?:number;via?:unknown},now:number){
  const p=s.players.find(q=>q.id===id&&!q.bot)
  if(!p)throw Error('Player not available')
  if(a.kind==='leave'){
@@ -116,9 +152,55 @@ export function act(s:GameState,id:string,a:{kind:string;x?:number;z?:number},no
  p.x=l.x;p.z=l.z;p.ride={to,end:now+1700};return
  }
  if(a.kind!=='move')throw Error('Unknown action')
- const x=Number(a.x),z=Number(a.z)
- if(Math.hypot(p.x-x,p.z-z)>Math.max(1,(now-p.lastMove)*.008))throw Error('Too fast')
- const q=walk(p,x,z,s.broken)
- if(!q)throw Error('Blocked')
- Object.assign(p,q);p.lastMove=now;resolve(s,now)
+ const path=validatedPath(s,p,a,now)
+ Object.assign(p,path[path.length-1].pos);p.lastMove=now;resolve(s,now)
+}
+
+type Move={x?:number;z?:number;via?:unknown}
+function validatedPath(s:GameState,p:Player,a:Move,now:number){
+ const path=[{pos:{x:p.x,z:p.z,floor:p.floor},distance:0}]
+ // Replay from the authoritative position. Never trust a client floor or starting point.
+ const via=a.via===undefined?[]:a.via
+ if(!Array.isArray(via)||via.length>71)throw Error('Invalid path')
+ const budget=Math.min(12,Math.max(1,(now-p.lastMove)*.008))
+ let distance=0
+ let cursor:Pos={x:p.x,z:p.z,floor:p.floor}
+ for(const point of [...via,[a.x,a.z]]){
+   if(!Array.isArray(point)||point.length!==2||!point.every(Number.isFinite))throw Error('Invalid path')
+   const [x,z]=point
+   distance+=Math.hypot(x-cursor.x,z-cursor.z)
+   if(distance>budget+1e-8)throw Error('Too fast')
+   const step=walk(cursor,x,z,s.broken)
+   if(!step)throw Error('Blocked')
+   cursor=step
+   path.push({pos:cursor,distance})
+ }
+ return path
+}
+
+// In a one-human chase, replay the verified route alongside bot ticks. Never
+// rewind a committed tick or use client-supplied times for catch decisions.
+export function advanceRunner(s:GameState,id:string,a:Move,now:number){
+ const p=s.players.find(q=>q.id===id)
+ if(!p||s.phase!=='active'||p.cursed||p.caught||p.ride||s.players.some(q=>!q.bot&&q!==p))return false
+ const start=Math.max(s.tick,now-1000)
+ if(now<=start)return false
+ const path=validatedPath(s,p,a,now)
+ const total=path[path.length-1].distance
+ // Do not compress older movement into an implausibly fast run.
+ if(total>(now-start)*.008+1e-8)return false
+ let i=1
+ advance(s,now,time=>{
+   if(p.caught)return
+   const at=total*(time-start)/(now-start)
+   while(i<path.length-1&&path[i].distance<at)i++
+   const from=path[i-1],to=path[i]
+   const t=to.distance===from.distance?1:(at-from.distance)/(to.distance-from.distance)
+   const point=time===now?path[path.length-1].pos:walk(from.pos,
+     from.pos.x+(to.pos.x-from.pos.x)*t,from.pos.z+(to.pos.z-from.pos.z)*t,s.broken)
+   if(!point)throw Error('Blocked')
+   Object.assign(p,point)
+ })
+ p.lastMove=now
+ return true
 }

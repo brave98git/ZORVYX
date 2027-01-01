@@ -103,7 +103,10 @@ export function character(id:number,look:number[]=[]){
   geo.setAttribute('position',new T.BufferAttribute(positions,3))
   geo.setAttribute('normal',new T.BufferAttribute(normals,3,true))
   geo.setAttribute('color',new T.BufferAttribute(paint,3,true))
-  const material=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:finish==='metal'?.39:finish==='glass'?.24:.68,metalness:finish==='metal'?.54:.035,emissive:finish==='ember'?0xff4004:0,emissiveIntensity:2.1})
+  const material=beast
+    ?new T.MeshPhongMaterial({vertexColors:true,side:T.DoubleSide,shininess:finish==='metal'?42:10,
+      specular:finish==='metal'?0x555555:0x151515,emissive:finish==='ember'?0xff4004:0,emissiveIntensity:2.1})
+    :new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:finish==='metal'?.39:finish==='glass'?.24:.68,metalness:finish==='metal'?.54:.035,emissive:finish==='ember'?0xff4004:0,emissiveIntensity:2.1})
   const mesh=new T.Mesh(geo,material);mesh.name=key;nodes.get(name)!.add(mesh)
  }
  const bounds=new T.Box3().setFromObject(body,true)

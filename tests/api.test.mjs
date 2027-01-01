@@ -63,3 +63,71 @@ test('old map rooms ask players to make a new room',async()=>{
   assert.equal(response.status,400);
   assert.match(response.data.error,/old map/);
 });
+
+test('idle polls, compact movement, conflicts and timed round end',async()=>{
+  const people=[(await request('/api/rooms','POST',{name:'Ada'})).data]
+  const {code,token}=people[0]
+  for(let i=0;i<4;i++)people.push((await request('/api/rooms/join','POST',{code,name:'Jo'+i})).data)
+  const start=(await request('/api/action','POST',{code,action:{kind:'start'}},token)).data
+  const row=db.rows.get(code)
+  const age=ms=>{
+    const s=JSON.parse(row.state)
+    s.tick=s.startedAt=Date.now()-ms
+    row.state=JSON.stringify(s)
+  }
+  age(500)
+  const poll=()=>request('/api/room?code='+code,'GET',undefined,token)
+  await poll()
+  assert.equal(row.revision,start.revision)
+  const movers=start.players.map((p,i)=>({...p,auth:people[i].token})).filter(p=>!p.cursed).slice(0,2)
+  const move=async p=>{
+    const r=await worker.fetch(new Request('https://example.test/api/action',{
+      method:'POST',headers:{authorization:'Bearer '+p.auth},
+      body:JSON.stringify({code,compact:1,action:{kind:'move',x:p.x+.05,z:p.z}})
+    }),{DB:db})
+    assert.equal(r.status,200)
+    const timing=JSON.parse(r.headers.get('X-Move-Timing'))
+    for(const k of ['workerMs','readMs','writeMs','retries','retryMs'])assert.ok(timing[k]>=0)
+    return {timing,data:await r.json()}
+  }
+  const results=await Promise.all(movers.map(move))
+  assert.equal(results.reduce((n,r)=>n+r.timing.retries,0),1)
+  const latest=results.sort((a,b)=>b.data.revision-a.data.revision)[0].data
+  const full=(await poll()).data
+  assert.equal(latest.compact,1)
+  assert.deepEqual(latest.players,full.players.map(p=>[p.id,p.x,p.z,p.floor,p.caught,p.ride??null]))
+  for(const p of movers)assert.equal(full.players.find(q=>q.id===p.id).x,p.x+.05)
+  const bytes=data=>Buffer.byteLength(JSON.stringify(data))
+  console.log('Five players, full / compact bytes',bytes(full),bytes(latest))
+  assert.ok(bytes(latest)<bytes(full))
+  age(121000)
+  const before=row.revision
+  const ended=await Promise.all([poll(),poll()])
+  assert.equal(row.revision,before+1)
+  assert.ok(ended.every(r=>r.data.phase==='ended'&&r.data.revision===before+1))
+})
+
+test('lost movement reply retries the same route without writing twice',async()=>{
+  const {deliverMove}=await import('../apps/client/src/movement.ts')
+  const {code,token}= (await request('/api/rooms','POST',{name:'Sam'})).data
+  for(let i=0;i<4;i++)await request('/api/action','POST',{code,action:{kind:'add-bot'}},token)
+  await request('/api/action','POST',{code,action:{kind:'start'}},token)
+  const row=db.rows.get(code),s=JSON.parse(row.state),p=s.players[0]
+  s.players.forEach((q,i)=>q.cursed=i===1)
+  Object.assign(p,{x:29,z:31.5,floor:0})
+  row.state=JSON.stringify(s)
+  const origin={x:p.x,z:p.z,floor:0},rev=row.revision
+  const send=moveId=>request('/api/action','POST',{code,action:{kind:'move',x:29.5,z:31.5},delivery:{origin,moveId}},token)
+  let calls=0
+  const result=await deliverMove(async()=>{
+    const r=await send('one')
+    if(!calls++)throw new TypeError('Failed to fetch')
+    return r
+  },()=>true,async()=>{})
+  assert.equal(result.status,200)
+  assert.equal(result.data.players[0].x,29.5)
+  assert.equal(row.revision,rev+1)
+  assert.equal(calls,2)
+  assert.equal((await send('late')).data.error,'Stale move')
+  assert.equal(row.revision,rev+1)
+})
