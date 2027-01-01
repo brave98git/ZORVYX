@@ -12,13 +12,15 @@ let mapOpen=false,paused=false
 import {mount,portrait,lobbyTheme,monsterPortrait} from './showcase'
 import css from './style.css';
 import huntCss from './hunt.css'
-import { playSound, setSoundEnabled, soundEnabled } from './audio';
+import { setManorAudio, playSound, setSoundEnabled, soundEnabled } from './audio';
 import {asset} from './catalog'
 
 const style=document.createElement('style');style.textContent=lobbyTheme+css+huntCss;document.head.append(style);
 const app=document.querySelector<HTMLDivElement>('#app')!;
 let view:View|null=null,scene:ReturnType<typeof makeScene>|null=null;
-let code=sessionStorage.getItem('zorvyx-code')??'',token=sessionStorage.getItem('zorvyx-token')??'',playerName=sessionStorage.getItem('zorvyx-name')??'';
+const roomKey=__DEVELOPER__?'zorvyx-dev-code':'zorvyx-code'
+const tokenKey=__DEVELOPER__?'zorvyx-dev-token':'zorvyx-token'
+let code=sessionStorage.getItem(roomKey)??'',token=sessionStorage.getItem(tokenKey)??'',playerName=sessionStorage.getItem('zorvyx-name')??'';
 // Keep the chosen face/badge across rooms. The lobby only shows the badge and
 // name, but the same face is sent to the server and used by every player model.
 const savedFace=sessionStorage.getItem('zorvyx-face') as Face;
@@ -87,10 +89,16 @@ function acceptState(next:View){
  reconcileOnNext=false
  const prev=view;view=next
  if(prev?.phase==='active'){
- if(next.broken.some(i=>!prev.broken.includes(i)&&doors[i].floor===me.floor&&Math.hypot(doors[i].x-me.x,doors[i].z-me.z)<20))playSound('door')
+ for(const i of next.broken){
+  const door=doors[i]
+  if(prev.broken.includes(i)||door.floor!==me.floor)continue
+  const distance=Math.hypot(door.x-me.x,door.z-me.z)
+  if(distance<20)playSound('door',1-distance/24,0,.94+Math.random()*.12)
+ }
  const before=prev.players.find(p=>p.id===next.selfId)
  if(me.ride&&!before?.ride)playSound('lift')
- if(me.caught&&!before?.caught)playSound('caught')
+ if(me.caught&&!before?.caught){playSound('caught');playSound('snarl',.9)}
+ if(me.cursed&&next.players.some(p=>p.caught&&prev.players.some(old=>old.id===p.id&&!old.caught)))playSound('snarl',.82,0,.87)
  if(next.phase==='ended')playSound('win')
  }
 
@@ -150,11 +158,11 @@ async function enter(mode:'create'|'join'){
     const appearance={look:JSON.parse(document.querySelector<HTMLInputElement>('#look')?.value??'[]'),outfit:document.querySelector<HTMLSelectElement>("#outfit")?.value,face:selectedFace,suitColor:selectedSuitColor};
     const data=await api(mode==='create'?'/api/rooms':'/api/rooms/join','POST',mode==='create'?{name,...appearance}:{name,code:room,...appearance});
     code=data.code;token=data.token;playerName=name;
-    sessionStorage.setItem('zorvyx-code',code);sessionStorage.setItem('zorvyx-token',token);sessionStorage.setItem('zorvyx-name',name);sessionStorage.setItem('zorvyx-face',selectedFace);sessionStorage.setItem('zorvyx-suit',selectedSuitColor);
+    sessionStorage.setItem(roomKey,code);sessionStorage.setItem(tokenKey,token);sessionStorage.setItem('zorvyx-name',name);sessionStorage.setItem('zorvyx-face',selectedFace);sessionStorage.setItem('zorvyx-suit',selectedSuitColor);
     acceptState(data.state);
   }catch(error){toast((error as Error).message);}
 }
-function leave(){releaseMap();prediction=new PredictionWindow();trail.clear();rollback=[];reconcileOnNext=false;code='';token='';view=null;confirmedPosition=null;predictedPosition=null;mapOpen=false;moveQueued=false;paused=false;keys.clear();scene?.destroy();scene=null;sessionStorage.removeItem('zorvyx-code');sessionStorage.removeItem('zorvyx-token');render();}
+function leave(){releaseMap();prediction=new PredictionWindow();trail.clear();rollback=[];reconcileOnNext=false;code='';token='';view=null;confirmedPosition=null;predictedPosition=null;mapOpen=false;moveQueued=false;paused=false;keys.clear();scene?.destroy();scene=null;sessionStorage.removeItem(roomKey);sessionStorage.removeItem(tokenKey);render();}
 function exitGame(){
   const leavingCode=code,leavingToken=token;
   leave();
@@ -219,7 +227,7 @@ async function displayMap(hud:HTMLElement){
  hud.querySelector('.pause-card')?.classList.toggle('model-open',threeMap)
  const help=hud.querySelector<HTMLElement>('.route-help')!
  help.textContent=threeMap?'Drag to rotate · Scroll or pinch to zoom · Shift-drag or use two fingers to pan':'Plan your route. Keep moving to stay safe.'
- if(!threeMap){host.innerHTML=chart(mapped);return}
+ if(!__DEVELOPER__||!threeMap){host.innerHTML=chart(mapped);return}
  host.textContent='Loading manor…'
  try{
    const url='/manor-map.js'
@@ -244,7 +252,7 @@ function renderHud(){
  <div class="oakfoot"><span id="hint"></span><span class="control-note"><kbd>W A S D</kbd> Run <i>·</i> <kbd>Shift</kbd> Walk <i>·</i> Drag to look</span></div>
  <div class="touch-controls"><button data-key="w">▲</button><div><button data-key="a">◀</button><button data-key="s">▼</button><button data-key="d">▶</button></div><div><button data-action="up">E ↑</button><button data-action="down">Q ↓</button><button data-action="break">F ✕</button></div></div>
  ${paused||mapOpen?`<div class="game-modal"><div class="modal-card pause-card" role="dialog" aria-modal="true" aria-label="${mapOpen?'Manor map':'Game menu'}"><div class="modal-top"><span>${mapOpen?'EXPLORE THE ESTATE':'GAME SETTINGS'}</span><button id="back" aria-label="Resume game">Resume ↗</button></div>
- ${mapOpen?`<div class="map-heading"><h2>Grand Oakwood Manor</h2><div class="map-mode" role="group" aria-label="Map view"><button data-mode="2">2D</button><button data-mode="3">3D</button></div></div><p class="route-help"></p><div class="floor-tabs">${levels.map((l,i)=>`<button class="setting-toggle" data-level="${i}" aria-pressed="${mapped===i}">${l}</button>`).join('')}<button class="setting-toggle" data-level="-1" hidden>All floors</button></div><div id="plan"></div><div class="map-legend"><span><i class="you"></i>You</span><span><i class="lift"></i>Lift</span><span><i class="stair"></i>Stairs</span><span><i class="door"></i>Breakable door</span><span class="secret-key"><i></i>Secret passage</span></div><p class="map-help">Walk onto stairs to climb. <kbd>E</kbd> Lift up · <kbd>Q</kbd> Lift down · <kbd>F</kbd> Break door</p>`:`<h2>Game menu</h2><p>Room <strong>${escape(code)}</strong> · The round keeps running.</p><div class="pause-links"><button id="sound"><small>AUDIO</small>Sound ${soundEnabled()?'on':'off'}</button><button id="light"><small>ATMOSPHERE</small>${lightMode==='day'?'Daylight':'Night'}</button><button id="photo"><small>CAPTURE</small>Save photo</button><button id="fov"><small>CAMERA</small>Field of view ${scene?.fov()}°</button></div><div class="howto"><h3>How to play</h3><p>Run with WASD. Hold Shift to walk. Drag to look. Use stairs or lifts to change floors. The beast catches survivors by getting close.</p></div>`}
+ ${mapOpen?`<div class="map-heading"><h2>Grand Oakwood Manor</h2>${__DEVELOPER__?'<div class="map-mode" role="group" aria-label="Map view"><button data-mode="2">2D</button><button data-mode="3">3D</button></div>':''}</div><p class="route-help"></p><div class="floor-tabs">${levels.map((l,i)=>`<button class="setting-toggle" data-level="${i}" aria-pressed="${mapped===i}">${l}</button>`).join('')}<button class="setting-toggle" data-level="-1" hidden>All floors</button></div><div id="plan"></div><div class="map-legend"><span><i class="you"></i>You</span><span><i class="lift"></i>Lift</span><span><i class="stair"></i>Stairs</span><span><i class="door"></i>Breakable door</span><span class="secret-key"><i></i>Secret passage</span></div><p class="map-help">Walk onto stairs to climb. <kbd>E</kbd> Lift up · <kbd>Q</kbd> Lift down · <kbd>F</kbd> Break door</p>`:`<h2>Game menu</h2><p>Room <strong>${escape(code)}</strong> · The round keeps running.</p><div class="pause-links"><button id="sound"><small>AUDIO</small>Sound ${soundEnabled()?'on':'off'}</button><button id="light"><small>ATMOSPHERE</small>${lightMode==='day'?'Daylight':'Night'}</button><button id="photo"><small>CAPTURE</small>Save photo</button><button id="fov"><small>CAMERA</small>Field of view ${scene?.fov()}°</button></div><div class="howto"><h3>How to play</h3><p>Run with WASD. Hold Shift to walk. Drag to look. Use stairs or lifts to change floors. The beast catches survivors by getting close.</p></div>`}
  <button id="quit" class="pause-leave">Leave game <span>↗</span></button></div></div>`:''}`
  hud.querySelectorAll<HTMLElement>('[data-hero]').forEach(el=>Object.assign(el.style,el.dataset.hero==='-1'?monsterPortrait:portrait(Number(el.dataset.hero))))
  hud.querySelectorAll<HTMLButtonElement>('[data-action]').forEach(el=>el.onclick=()=>action(el.dataset.action!))
@@ -255,7 +263,7 @@ function renderHud(){
  bind('fov',()=>{scene?.cycleFov();renderHud()})
  if(mapOpen)void displayMap(hud)
  hud.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach(b=>b.onclick=()=>{
-   threeMap=b.dataset.mode==='3'
+   threeMap=__DEVELOPER__&&b.dataset.mode==='3'
    if(!threeMap){stacked=false;cameraState=undefined}
    void displayMap(hud)
  })
@@ -355,6 +363,8 @@ function makeScene(container:HTMLElement){
   const brush=shade.getContext('2d')!,gradient=brush.createRadialGradient(32,32,0,32,32,32)
   gradient.addColorStop(0,'#090505dc');gradient.addColorStop(1,'#09050500');brush.fillStyle=gradient;brush.fillRect(0,0,64,64)
   const contact=new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(shade),transparent:true,depthWrite:false})
+  setManorAudio(true)
+  let nextCreak=performance.now()+5500,nextGrowl=0,lastSecond=0,foot=1
   let previous=performance.now(),lastPulse=0,released=false
   function update(next:View){
     preview.reset(next,performance.now())
@@ -413,10 +423,26 @@ function makeScene(container:HTMLElement){
     }
     const p=predictedPosition,me=self()
     if(!p||!me||!view)return
-    if(!released&&elapsed()>8000){released=true;playSound('beast')}
+    const age=elapsed(),second=Math.ceil(120-age/1000)
+    if(!released&&age>8000){
+      released=true
+      nextGrowl=now+5000
+      if(age<10500)playSound('beast')
+    }
+    if(!me.caught&&second!==lastSecond&&second>0&&second<=10)playSound('tick',.72)
+    lastSecond=second
+    if(now>nextCreak){
+      playSound('creak',.48,Math.random()*1.6-.8,.79+p.floor*.16)
+      nextCreak=now+8500+Math.random()*11500
+    }
     const beast=view.players.find(a=>a.cursed)
-    if(!me.cursed&&!me.caught&&beast&&beast.floor===p.floor){
+    if(released&&!me.cursed&&!me.caught&&beast&&beast.floor===p.floor){
       const distance=Math.hypot(beast.x-p.x,beast.z-p.z)
+      if(distance<15&&now>nextGrowl){
+        const side=((beast.x-p.x)*Math.cos(yaw)-(beast.z-p.z)*Math.sin(yaw))/Math.max(1,distance)
+        playSound('snarl',.68-distance*.034,side*.88,.78)
+        nextGrowl=now+6500+Math.random()*4500
+      }
       if(distance<12&&now-lastPulse>410+distance*53){playSound('heartbeat');lastPulse=now}
     }
     const down=(a:string,b:string)=>Number(keys.has(a)||keys.has(b))
@@ -429,7 +455,14 @@ function makeScene(container:HTMLElement){
       const q=walk(p,x,z,view.broken)??walk(p,p.x,z,view.broken)??walk(p,x,p.z,view.broken)
       if(q&&d>0){
         stepDistance+=Math.hypot(q.x-p.x,q.z-p.z)
-        if(stepDistance>(stairs(room(q))?.32:keys.has('shift')?.69:me.cursed?1.23:1.17)){stepDistance=0;playSound(stairs(room(q))?'stairs':'step')}
+        const climbing=stairs(room(q)),quiet=keys.has('shift')
+        const stride=quiet?.7:climbing?.77:me.cursed?1.68:1.32
+        if(stepDistance>=stride){
+          stepDistance%=stride
+          foot=-foot
+          const cue=me.cursed?'stomp':climbing?'stairs':quiet?'step':'run'
+          playSound(cue,quiet?.63:.84,foot*.12,1+foot*.035)
+        }
         trail.record(p,q,view.broken)
         Object.assign(p,q)
       }
@@ -491,6 +524,7 @@ function makeScene(container:HTMLElement){
   return {update,setLighting,fov:()=>camera.fov,cycleFov(){camera.fov=camera.fov===85?65:camera.fov+10;camera.updateProjectionMatrix()},
     capture(){renderer.render(world,camera);return new Promise<Blob|null>(resolve=>renderer.domElement.toBlob(resolve,'image/jpeg',.9))},
     destroy(){observer.disconnect();renderer.setAnimationLoop(null)
+      setManorAudio(false)
       disposed=true
       // Instances share cached geometry/textures. Dispose their private resources only.
       for(const glb of gameCharacters){glb.removeFromParent();disposeCharacterGlbInstance(glb)}

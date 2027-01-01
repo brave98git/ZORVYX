@@ -10,16 +10,20 @@ import postcss from 'postcss'
 import tailwind from 'tailwindcss'
 const utilities=(await postcss([tailwind({content:['apps/client/src/showcase.tsx'],corePlugins:{preflight:false}})]).process('@tailwind utilities;', {from:undefined})).css
 const mapModule=await build({entryPoints:['apps/client/src/manor-map.ts'],bundle:true,minify:true,format:'esm',target:'es2022',write:false})
+async function clientBundle(developer) {
 const client = await build({
   entryPoints: ['apps/client/src/main.ts'], bundle: true, minify: true,
   format: 'esm', target: 'es2022', write: false,
   outfile: 'app.js',
-  define:{__utilities:JSON.stringify(utilities),'process.env.NODE_ENV':'"production"'},
-  loader: { '.bin':'binary', '.css': 'text','.woff2':'dataurl','.webp':'dataurl' }
+  define:{__DEVELOPER__:String(developer),__utilities:JSON.stringify(utilities),'process.env.NODE_ENV':'"production"'},
+  loader: { '.mp3':'binary', '.bin':'binary', '.css': 'text','.woff2':'dataurl','.webp':'dataurl' }
 });
 const js = client.outputFiles.find(file => file.path.endsWith('.js'))?.text;
 if (!js) throw new Error('Client bundle missing');
-await writeFile('apps/worker/src/client-bundle.js', `export const manorMap = ${JSON.stringify(mapModule.outputFiles[0].text)};export default ${JSON.stringify(js)};\n`);
+return js
+}
+const [js, developerClient] = await Promise.all([clientBundle(false),clientBundle(true)])
+await writeFile('apps/worker/src/client-bundle.js', `export const developerClient = ${JSON.stringify(developerClient)};export const manorMap = ${JSON.stringify(mapModule.outputFiles[0].text)};export default ${JSON.stringify(js)};\n`);
 const preview = await readFile('apps/client/assets/game-preview.jpg');
 await writeFile('apps/worker/src/preview-bundle.js', `export default ${JSON.stringify(preview.toString('base64'))};\n`);
 const goodfishBold = await readFile('apps/client/assets/fonts/goodfish-bd.otf');

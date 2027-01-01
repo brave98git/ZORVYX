@@ -1,10 +1,17 @@
-import client, {manorMap} from './client-bundle.js';
+import client, {manorMap,developerClient} from './client-bundle.js';
 import preview from './preview-bundle.js';
 import { goodfishBold, goodfishRegular } from './font-bundle.js';
 import { act, advanceRunner, advance, createRoom, FACES, makePlayer, OUTFITS, publicState, SUIT_COLORS, type Face, type GameState, type Outfit, type SuitColor } from '../../../packages/game/src/index';
 
 type Db = { prepare(sql: string): { bind(...args: unknown[]): { first<T>(): Promise<T | null>; run(): Promise<{ meta?: { changes?: number } }> } } };
-type Env = { DB: Db };
+type Env = { DB: Db; DEVELOPER_EMAILS?: string };
+
+// Identity headers are supplied by Sites after sign-in. Room tokens confer no studio access.
+function canUseStudio(request: Request, env: Env) {
+  const email = request.headers.get('oai-authenticated-user-email')?.trim().toLowerCase()
+  return Boolean(request.headers.get('oai-authenticated-user-id') && email &&
+    env.DEVELOPER_EMAILS?.split(',').some(entry => entry.trim().toLowerCase() === email))
+}
 const headers = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers });
 const error = (message: string, status = 400) => json({ error: message }, status);
@@ -95,14 +102,25 @@ async function mutate(db: Db, code: string, token: string, fn: (state: GameState
   throw new Error('Room is busy; retry');
 }
 
-const page = `<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#182b3a"><title>PROJECT ZORVYX — The Mansion</title><meta name="description" content="Survive the beast in Grand Oakwood Manor."></head><body><div id="app"></div><script type="module" src="/app.js?v=oakwood5"></script></body></html>`;
+const page = `<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#182b3a"><title>PROJECT ZORVYX — Beta</title><meta name="description" content="Survive the beast in Grand Oakwood Manor."></head><body><div id="app"></div><script type="module" src="/app.js"></script></body></html>`;
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const started=Date.now()
     const url = new URL(request.url);
     if (request.method === 'GET' && url.pathname === '/') return new Response(page, { headers: { 'content-type': 'text/html; charset=utf-8','cache-control':'no-store' } });
-    if (request.method === 'GET' && url.pathname === '/manor-map.js') return new Response(manorMap,{headers:{'content-type':'text/javascript; charset=utf-8','cache-control':'no-cache'}})
+    if (['/developers','/developers/','/developers/app.js','/manor-map.js'].includes(url.pathname)) {
+      const privateHeaders = {'cache-control':'private, no-store','x-robots-tag':'noindex'}
+      if (request.method !== 'GET' || !canUseStudio(request,env)) {
+        return new Response('Developer access required.', {status:403,headers:privateHeaders})
+      }
+      if (url.pathname.endsWith('.js')) {
+        return new Response(url.pathname === '/manor-map.js' ? manorMap : developerClient,
+          {headers:{...privateHeaders,'content-type':'text/javascript; charset=utf-8'}})
+      }
+      return new Response(page.replace('/app.js','/developers/app.js').replace('Beta</title>','Developer Studio</title>'),
+        {headers:{...privateHeaders,'content-type':'text/html; charset=utf-8'}})
+    }
     if (request.method === 'GET' && url.pathname === '/app.js') return new Response(client, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' } });
     if (request.method === 'GET' && url.pathname === '/game-preview.jpg') return new Response(Uint8Array.from(atob(preview), c => c.charCodeAt(0)), { headers: { 'content-type': 'image/jpeg', 'cache-control': 'no-store' } });
     if (request.method === 'GET' && url.pathname === '/fonts/goodfish-bd.otf') return new Response(Uint8Array.from(atob(goodfishBold), c => c.charCodeAt(0)), { headers: { 'content-type': 'font/otf', 'cache-control': 'public, max-age=31536000, immutable' } });

@@ -4,9 +4,32 @@ import {floorModel,mount,home} from '../apps/client/src/manor-map.ts'
 import {plans,doors,lifts,names,stairs,opening,dirs,size as S} from '../packages/game/src/manor.ts'
 import worker from '../dist/server/index.js'
 
-test('3D map loads as a separate module and carries no player roster',async()=>{
- const get=async path=>(await worker.fetch(new Request('http://localhost/'+path),{})).text()
- const client=await get('app.js'),map=await get('manor-map.js')
+const env={DEVELOPER_EMAILS:'owner@example.test,editor@example.test'}
+function get(path,email,settings=env){
+ const headers=email?{'oai-authenticated-user-id':'test','oai-authenticated-user-email':email}:{}
+ return worker.fetch(new Request('https://example.test/'+path,{headers}),settings)
+}
+
+test('beta has no developer interface and studio resources require authorized identity',async()=>{
+ const beta=await (await get('app.js')).text()
+ assert.match(beta,/How to play/)
+ assert.doesNotMatch(beta,/Export .GLB|3D Studio|3D Cutaway|Show Skeleton|manor-map[.]js/)
+ for(const path of ['developers','developers/','developers/app.js','manor-map.js']){
+  for(const email of [undefined,'viewer@example.test']){
+   assert.equal((await get(path,email)).status,403)
+  }
+  assert.equal((await get(path,'owner@example.test',{})).status,403)
+  const response=await get(path,'EDITOR@example.test')
+  assert.equal(response.status,200)
+  assert.match(response.headers.get('cache-control'),/no-store/)
+ }
+ assert.match(await (await get('developers','owner@example.test')).text(),/developers\/app[.]js/)
+})
+
+test('3D map loads as a separate developer module and carries no player roster',async()=>{
+ const client=await (await get('developers/app.js','owner@example.test')).text()
+ const map=await (await get('manor-map.js','owner@example.test')).text()
+ assert.match(client,/3D Studio/)
  assert.match(client,/manor-map\.js/)
  assert.ok(!client.includes('Reset map view'))
  assert.match(map,/Reset map view/)

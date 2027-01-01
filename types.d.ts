@@ -5,3 +5,7 @@ declare module '*.webp' {const url:string;export default url}
 declare const __utilities:string
 
 declare module '*.bin' {const bytes:Uint8Array; export default bytes}
+
+declare module '*.mp3' {const bytes:Uint8Array; export default bytes}
+
+declare const __DEVELOPER__: boolean

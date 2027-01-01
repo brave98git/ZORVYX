@@ -28,15 +28,15 @@ function Manor({chart}:Pick<Props,'chart'>){
  const spots=[...lifts.map(p=>({...p,color:'#38bdf8',desc:'Lift · Stand on the blue platform. E goes up and Q goes down.'})),...doors.filter(d=>d.floor===f).map(p=>({...p,color:'#ff6a1a',desc:'Barricade · Walk up and press F to smash the wooden door.'}))]
  plans[f]?.forEach((row,j)=>[...row].forEach((c,i)=>{if('^+'.includes(c))spots.push({x:i*7+3.5,z:j*7+5.7,color:'#d4b55c',desc:names[c]+' · Walk '+(f===(c==='^'?0:1)?'north to climb.':'south to go down.')})}))
  return <section id="manor"><h2>Grand Oakwood Manor</h2>
- <div className="switches">{['Floor 1','Floor 2','Floor 3','3D Cutaway'].map((v,i)=><button key={v} aria-pressed={f===i} onClick={()=>{floor(i);select('Select a marker to see the route.')}}>{v}</button>)}</div>
- <div className="maprow"><div className="blueprint">{f===3?<Viewer id={-1}/>:<><div dangerouslySetInnerHTML={{__html:chart(f)}}/>{spots.map((p,i)=><button key={i} title={p.desc} aria-label={p.desc} className="hotspot" style={{left:p.x/63*100+'%',top:p.z/42*100+'%',color:p.color}} onClick={()=>select(p.desc)}/>)}</>}</div>
- <div><h3>{['Ground floor','Upper suites','Attic & observatory','All three floors'][f]}</h3><p>{f===3?'Drag to orbit the estate. Scroll to zoom.':note}</p>{['Lift','Breakable door','Stairs','Garden & terrace','Secret passage'].map((v,i)=><div className="legend" key={v}><i style={{background:['#38bdf8','#ff6a1a','#d4b55c','#43856d','#9463a1'][i]}}/>{v}</div>)}</div></div></section>
+ <div className="switches">{['Floor 1','Floor 2','Floor 3',...(__DEVELOPER__?['3D Cutaway']:[])].map((v,i)=><button key={v} aria-pressed={f===i} onClick={()=>{floor(i);select('Select a marker to see the route.')}}>{v}</button>)}</div>
+ <div className="maprow"><div className="blueprint">{__DEVELOPER__&&f===3?<Viewer id={-1}/>:<><div dangerouslySetInnerHTML={{__html:chart(f)}}/>{spots.map((p,i)=><button key={i} title={p.desc} aria-label={p.desc} className="hotspot" style={{left:p.x/63*100+'%',top:p.z/42*100+'%',color:p.color}} onClick={()=>select(p.desc)}/>)}</>}</div>
+ <div><h3>{['Ground floor','Upper suites','Attic & observatory','All three floors'][f]}</h3><p>{__DEVELOPER__&&f===3?'Drag to orbit the estate. Scroll to zoom.':note}</p>{['Lift','Breakable door','Stairs','Garden & terrace','Secret passage'].map((v,i)=><div className="legend" key={v}><i style={{background:['#38bdf8','#ff6a1a','#d4b55c','#43856d','#9463a1'][i]}}/>{v}</div>)}</div></div></section>
 }
 function Showcase({chart,enter,playerName,light,setLight}:Props){
  const reduce=useReducedMotion()
  const [filter,setFilter]=useState(0),[selected,pick]=useState(0),[looks,setLooks]=useState(()=>heroes.map(()=>[0,0,0,0,0])),[modal,open]=useState(''),[id,change]=useState(0),[turn,spin]=useState(!reduce),[wire,mesh]=useState(false),[live,toggle]=useState(false),[images,ready]=useState<string[]>([]),[navigation,menu]=useState(false)
  const dialog=useRef<HTMLDialogElement>(null),arm=useRef<HTMLElement>(null)
- useEffect(()=>{const io=new IntersectionObserver(([e])=>{if(e.isIntersecting){io.disconnect();try{ready(previews())}catch{}}},{rootMargin:'350px'});io.observe(arm.current!);return ()=>io.disconnect()},[])
+ useEffect(()=>{if(!__DEVELOPER__)return;const io=new IntersectionObserver(([e])=>{if(e.isIntersecting){io.disconnect();try{ready(previews())}catch{}}},{rootMargin:'350px'});io.observe(arm.current!);return ()=>io.disconnect()},[])
  useEffect(()=>{if(modal)dialog.current?.showModal();else dialog.current?.close()},[modal])
  const inspect=(i:number)=>{change(i);open('viewer')}
  const [running,setRunning]=useState(0)
@@ -48,7 +48,7 @@ function Showcase({chart,enter,playerName,light,setLight}:Props){
  const [info,setInfo]=useState<ModelInfo|null>(null)
  const hasAttack=Boolean(info?.clips.some(c=>c.toLowerCase().includes('attack')))
  useEffect(()=>{if(running===-1&&!hasAttack)setRunning(0)},[hasAttack,running])
- const studioControls=(isChar:boolean)=><div className="tool-groups">
+ const studioControls=(isChar:boolean)=>!__DEVELOPER__?null:<div className="tool-groups">
   {isChar&&<div className="tool-block">
    <span className="tool-label">ANIMATION</span>
    <div className={'switches '+(hasAttack?'seg4':'seg3')}>
@@ -84,25 +84,30 @@ function Showcase({chart,enter,playerName,light,setLight}:Props){
   </div>}
  </div>
  const dims=<div className="dimensions">{['3.85','2.90','4.20'].map((n,i)=><div key={n}><span>{['HEIGHT','WIDTH','LENGTH'][i]}</span>{n}<em>m</em></div>)}</div>
- const save=(i:number)=><button className="outline export-btn" onClick={()=>download(i,looks[i-1])}><Icon name="save"/>Export .GLB</button>
+ const save=(i:number)=>!__DEVELOPER__?null:<button className="outline export-btn" onClick={()=>download(i,looks[i-1])}><Icon name="save"/>Export .GLB</button>
  return <MotionConfig reducedMotion="user"><div id="top" className="zx" onPointerMove={e=>{const el=(e.target as HTMLElement).closest<HTMLElement>('.tile');if(el){const r=el.getBoundingClientRect();el.style.setProperty('--x',e.clientX-r.x+'px');el.style.setProperty('--y',e.clientY-r.y+'px')}}}>
  <style>{fonts+__utilities+css}</style>
- <header><div className="bar flex items-center justify-between"><Logo/><nav className={navigation?'expanded':''}>{['Roster','Krothar','Manor Map','Armory'].map((n,i)=><a key={n} onClick={()=>menu(false)} href={'#'+['roster','krothar','manor','armory'][i]}>{n}</a>)}</nav><button className="launch" onClick={()=>inspect(0)}><Icon/>3D Studio</button><button className="mobile" aria-label="Menu" onClick={()=>menu(!navigation)}><Icon name="menu"/></button></div></header>
+ <header><div className="bar flex items-center justify-between"><Logo/><span className="edition">{__DEVELOPER__?"Developer":"Beta"}</span><nav className={navigation?'expanded':''}>{(__DEVELOPER__?['Roster','Krothar','Manor Map','Armory']:['Survivors','How to play','Manor map']).map((n,i)=><a key={n} onClick={()=>menu(false)} href={'#'+['roster','krothar','manor','armory'][i]}>{n}</a>)}</nav>{__DEVELOPER__?<button className="launch" onClick={()=>inspect(0)}><Icon/>3D Studio</button>:<button className="launch" onClick={()=>open("play")}>Play now</button>}<button className="mobile" aria-label="Menu" onClick={()=>menu(!navigation)}><Icon name="menu"/></button></div></header>
  <div className="cover" style={{backgroundImage:'url('+art+')'}}>
  {!reduce&&Array.from({length:32},(_,i)=><i className="ember" key={i} style={{left:(i*37%100)+'%',animationDelay:-i*.63+'s',animationDuration:(6+i%7)+'s'}}/>)}
- {live&&<div className="live"><Viewer id={0} rotate={turn}/></div>}
+ {__DEVELOPER__&&live&&<div className="live"><Viewer id={0} rotate={turn}/></div>}
  <motion.div initial="off" animate="on" variants={{on:{transition:{staggerChildren:.1}}}} className="title">
  {[<h1>Krothar</h1>,<p>One of you is the beast. Can the others stay alive for two minutes in Grand Oakwood Manor?</p>,<div className="flex flex-wrap gap-3"><button className="launch" onClick={()=>open('play')}><Icon name="play"/>Play now</button><a href="#roster" className="outline">Meet the survivors <Icon name="next"/></a></div>].map((child,i)=><motion.div key={i} variants={{off:{y:reduce?0:12,opacity:0},on:{y:0,opacity:1,transition:{duration:.68,ease}}}}>{child}</motion.div>)}
  </motion.div>
- <div className="base"><a href="#manor"><Icon name="down"/>Explore the manor</a><button className="orbit" onClick={()=>toggle(!live)}><Icon name="spin"/>{live?'SHOW ART':'VIEW IN 3D'}</button></div>
+ <div className="base"><a href="#manor"><Icon name="down"/>Explore the manor</a>{__DEVELOPER__&&<button className="orbit" onClick={()=>toggle(!live)}><Icon name="spin"/>{live?'SHOW ART':'VIEW IN 3D'}</button>}</div>
  </div>
  <section id="roster"><div className="flex items-center justify-between flex-wrap gap-4"><h2>Survivors</h2><div className="switches">{['All','Male','Female'].map((v,i)=><button key={v} aria-pressed={i===filter} onClick={()=>setFilter(i)}>{v}</button>)}</div></div>
  <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">{heroes.map((v,i)=>filter&&filter!==(i<4?1:2)?null:<motion.button {...reveal(i%4)} className="tile" key={v} onClick={()=>{change(i+1);open('custom')}}><div className="portrait" style={portrait(i)}/><div className="label"><strong>{v}</strong><span>{roles[i]} · {heights[i]} cm</span><Icon name="next"/></div></motion.button>)}</div></section>
- <section id="krothar" className="boss"><div className="viewport"><Viewer id={0} rotate={turn} wire={wire} grid={grid} skeleton={skeleton} running={running} speed={speed} lightPreset={lightPreset} resetKey={resetKey} onInfo={setInfo}/><div className="stage-hint">Drag to orbit · Scroll to zoom</div></div><div className="boss-tools"><h2>Krothar</h2><p>Bone horns, interlocking armour and a trail of molten cracks.</p>{dims}{studioControls(true)}{save(0)}</div></section>
+ {__DEVELOPER__?<section id="krothar" className="boss"><div className="viewport"><Viewer id={0} rotate={turn} wire={wire} grid={grid} skeleton={skeleton} running={running} speed={speed} lightPreset={lightPreset} resetKey={resetKey} onInfo={setInfo}/><div className="stage-hint">Drag to orbit · Scroll to zoom</div></div><div className="boss-tools"><h2>Krothar</h2><p>Bone horns, interlocking armour and a trail of molten cracks.</p>{dims}{studioControls(true)}{save(0)}</div></section>:
+ <section id="krothar" className="rules">
+  <div><h2>How to play</h2><button className="launch" onClick={()=>open('play')}>Create or join a room</button></div>
+  <div><h3>Survivors</h3><p>Use your eight-second head start to get away. Take the stairs, ride a lift or slip through a secret passage. Stay free for two minutes to win.</p>
+  <h3>Krothar</h3><p>Follow the survivors across three floors. Smash doors and get close to catch everyone before time runs out.</p></div>
+ </section>}
  <Manor chart={chart}/>
- <section id="armory" ref={arm}><h2>Armory</h2><div className="arsenal grid grid-cols-2 lg:grid-cols-4 gap-4">{items.map((v,i)=><motion.button {...reveal(i%4)} className="tile" key={v} onClick={()=>inspect(i+9)}>{images[i]&&<img src={images[i]} alt=""/>}<div className="label"><strong>{v}</strong><Icon/></div></motion.button>)}</div></section>
- <footer className="flex items-center justify-between gap-4 flex-wrap"><Logo/><span>GRAND OAKWOOD MANOR</span><button onClick={()=>inspect(0)}><Icon name="save"/>3D Studio / .GLB</button></footer>
- <dialog className={modal||'closed'} ref={dialog} onCancel={()=>open('')} onClick={e=>{if(e.target===dialog.current)open('')}}>{modal==='viewer'?<div className="studio-layout">
+ {__DEVELOPER__&&<section id="armory" ref={arm}><h2>Armory</h2><div className="arsenal grid grid-cols-2 lg:grid-cols-4 gap-4">{items.map((v,i)=><motion.button {...reveal(i%4)} className="tile" key={v} onClick={()=>inspect(i+9)}>{images[i]&&<img src={images[i]} alt=""/>}<div className="label"><strong>{v}</strong><Icon/></div></motion.button>)}</div></section>}
+ <footer className="flex items-center justify-between gap-4 flex-wrap"><Logo/><span>GRAND OAKWOOD MANOR</span>{__DEVELOPER__?<a href="/">Player beta</a>:<a href="#top">Back to top</a>}</footer>
+ <dialog className={modal||'closed'} ref={dialog} onCancel={()=>open('')} onClick={e=>{if(e.target===dialog.current)open('')}}>{__DEVELOPER__&&modal==='viewer'?<div className="studio-layout">
  <div className="studio-stage">
   <Viewer id={id} look={looks[id-1]} rotate={turn} wire={wire} grid={grid} skeleton={skeleton} running={running} speed={speed} lightPreset={lightPreset} resetKey={resetKey} onInfo={setInfo}/>
   <div className="stage-badge"><b>{catalog[id]}</b>{id>0&&id<=8&&<span>{roles[id-1]} · {heights[id-1]} cm</span>}{id===0&&<span>Apex Behemoth · 385 cm</span>}</div>
@@ -126,7 +131,7 @@ function Showcase({chart,enter,playerName,light,setLight}:Props){
  <button className="launch" onClick={()=>enter('create')}>Create a room</button><div className="flex gap-3"><input id="room-code" placeholder="Room code" maxLength={6} aria-label="Room code"/><button className="outline" onClick={()=>enter('join')}>Join room</button></div></div></>:modal&&<>
  <small>CUSTOMISE HERO</small>
  <select aria-label="Choose a model" value={id} onChange={e=>change(+e.target.value)}>{catalog.map((v,i)=>(i>0&&i<9)?<option key={v} value={i}>{v}</option>:null)}</select>
- <Viewer id={id} look={looks[id-1]} rotate={false} wire={false} grid={grid} lightPreset={lightPreset}/>
+ {__DEVELOPER__?<Viewer id={id} look={looks[id-1]} rotate={false} wire={false} grid={grid} lightPreset={lightPreset}/>:<div className="beta-portrait" style={portrait(id-1)}/>}
  {Object.entries(options).map(([k,values],i)=><label key={k}>{k}<select aria-label={k} value={looks[id-1][i]} onChange={e=>setLooks(looks.map((l,n)=>n===id-1?l.map((v,j)=>j===i?+e.target.value:v):l))}>{values.map((v,j)=><option value={j} key={v}>{v}</option>)}</select></label>)}<button className="launch" onClick={()=>{pick(id-1);open('play')}}>Play as {catalog[id]}</button>
  {save(id)}</>}
  </div>}</dialog>

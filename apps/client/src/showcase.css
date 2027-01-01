@@ -188,3 +188,11 @@ body:has(.zx dialog[open]){overflow:hidden}
 }
 .zx .boss-tools .dimensions{display:flex;width:100%;justify-content:space-between;background:transparent;border:0}
 .zx .boss-tools .dimensions div{padding:0 5px}
+.zx .edition{font:600 13px Jakarta;color:var(--fire);margin-right:auto;margin-left:14px}
+.zx .bar nav{margin-right:auto}
+.zx .rules{display:grid;grid-template-columns:1fr 1.2fr;gap:5vw;background:#1c1a18}
+.zx .rules h3{font-size:32px;margin:0 0 10px}
+.zx .rules p{margin:0 0 24px;max-width:55ch}
+.zx .beta-portrait{height:36dvh;background-repeat:no-repeat;background-size:contain!important;background-color:#d2d2d2;background-position:center!important}
+@media(max-width:760px){.zx .rules{grid-template-columns:1fr}.zx .edition{margin-left:6px;font-size:11px}}
+@media(max-width:420px){.zx .edition{display:none}}
