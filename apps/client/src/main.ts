@@ -1,4 +1,4 @@
-import {remoteStep,unpackMove,MoveTrail,correct,deliverMove,PredictionWindow,BotPreview} from './movement'
+import {remoteStep,unpackMove,MoveTrail,correct,deliverMove,PredictionWindow,BotPreview,BeastMotion} from './movement'
 import {gait} from './rig'
 import {animateCharacterGlb,createCharacterGlbInstance,disposeCharacterGlbInstance} from './character-glb'
 import {prepareGameCharacter,poseInterval} from './game-character'
@@ -348,6 +348,7 @@ function makeScene(container:HTMLElement){
   const movement=new Map<string,ReturnType<typeof gait>>()
   // Use measured distance and snapshot timing so limbs keep moving between packets.
   const preview=new BotPreview()
+  const beastMotion=new BeastMotion()
   const gaitTime=new Map<string,number>()
   const samples=new Map<string,{x:number,z:number,time:number,speed:number,received:number}>()
   const shade=document.createElement('canvas');shade.width=shade.height=64
@@ -357,6 +358,8 @@ function makeScene(container:HTMLElement){
   let previous=performance.now(),lastPulse=0,released=false
   function update(next:View){
     preview.reset(next,performance.now())
+    const beast=next.players.find(p=>p.cursed)
+    if(beast)beastMotion.update(beast,next.tick,performance.now(),beast.bot?4.1:6)
     for(const p of next.players){
       if(p.id===next.selfId)continue
       const old=samples.get(p.id)
@@ -441,7 +444,7 @@ function makeScene(container:HTMLElement){
       mesh.visible=!other.caught&&Math.abs(elevation(other)-elevation(p))<4.5&&Math.hypot(other.x-p.x,other.z-p.z)<25
       if(!mesh.visible){mesh.position.set(other.x,elevation(other)+rideHeight(other),other.z);continue}
       const sample=samples.get(other.id)!
-      const target=other.bot?preview.target(other,fraction):other
+      const target=other.cursed?beastMotion.target(other,p,now,view.broken,!!other.ride):other.bot?preview.target(other,fraction):other
       const dx=target.x-mesh.position.x,dz=target.z-mesh.position.z
       const dist=Math.hypot(dx,dz)
       if(dist>.045){
