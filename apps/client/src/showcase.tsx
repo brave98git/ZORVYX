@@ -46,13 +46,16 @@ function Showcase({chart,enter,playerName,light,setLight}:Props){
  const [lightPreset,setLightPreset]=useState<LightPreset>('studio')
  const [resetKey,setResetKey]=useState(0)
  const [info,setInfo]=useState<ModelInfo|null>(null)
+ const hasAttack=Boolean(info?.clips.some(c=>c.toLowerCase().includes('attack')))
+ useEffect(()=>{if(running===-1&&!hasAttack)setRunning(0)},[hasAttack,running])
  const studioControls=(isChar:boolean)=><div className="tool-groups">
   {isChar&&<div className="tool-block">
    <span className="tool-label">ANIMATION</span>
-   <div className="switches seg3">
+   <div className={'switches '+(hasAttack?'seg4':'seg3')}>
     <button aria-pressed={running===0} onClick={()=>setRunning(0)}>Idle</button>
     <button aria-pressed={running===1.6} onClick={()=>setRunning(1.6)}>Walk</button>
     <button aria-pressed={running===3.8} onClick={()=>setRunning(3.8)}>Run</button>
+    {hasAttack&&<button aria-pressed={running===-1} onClick={()=>setRunning(-1)}>Attack</button>}
    </div>
    <label className="slider-row"><span>Speed</span><input type="range" min="0.25" max="2" step="0.05" value={speed} onChange={e=>setSpeed(+e.target.value)}/><b>{speed.toFixed(2)}×</b></label>
    {info&&<div className={'rig-badge '+(info.rigged?'ready':'static')}>{info.rigged?`Skeletal rig · ${info.clips.length} clips`:'Static mesh · needs rigging for walk/run'}</div>}

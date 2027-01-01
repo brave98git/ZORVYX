@@ -84,6 +84,18 @@ export function loadCharacterEntry(id: number): Promise<LoadedEntry> {
         const mats = Array.isArray(node.material) ? node.material : [node.material]
         for (const mat of mats) {
           if (mat instanceof T.MeshStandardMaterial) {
+            const isEye = mat.name.toLowerCase().includes('eye')
+            if (isEye) {
+              mat.side = T.FrontSide
+              mat.roughness = 0.08
+              mat.metalness = 0.05
+              mat.emissiveIntensity = Math.max(mat.emissiveIntensity, 2.4)
+              if (mat.map) {
+                mat.map.colorSpace = T.SRGBColorSpace
+                mat.map.anisotropy = 4
+              }
+              continue
+            }
             mat.side = T.DoubleSide
             mat.roughness = T.MathUtils.clamp(mat.roughness * (spec.roughnessScale ?? 1), 0.25, 0.96)
             mat.metalness = T.MathUtils.clamp(mat.metalness, 0.02, 0.9)
@@ -156,8 +168,9 @@ function stripHorizontalRootMotion(clip: T.AnimationClip): T.AnimationClip {
   return clone
 }
 
-function pickClip(clips: T.AnimationClip[], want: 'idle' | 'walk' | 'run'): T.AnimationClip | undefined {
+function pickClip(clips: T.AnimationClip[], want: 'idle' | 'walk' | 'run' | 'attack'): T.AnimationClip | undefined {
   const lower = clips.map(c => ({ c, n: c.name.toLowerCase() }))
+  if (want === 'attack') return lower.find(x => x.n.includes('attack') || x.n.includes('strike') || x.n.includes('slash'))?.c
   if (want === 'run') return lower.find(x => x.n.includes('run'))?.c ?? lower.find(x => x.n.includes('walk'))?.c ?? clips[0]
   if (want === 'walk') return lower.find(x => x.n.includes('walk'))?.c ?? lower.find(x => x.n.includes('run'))?.c ?? clips[0]
   return lower.find(x => x.n.includes('idle') || x.n.includes('stand') || x.n.includes('wait'))?.c ?? clips[0]
@@ -171,20 +184,23 @@ export function animateCharacterGlb(root: T.Group, heavy = false) {
     const idleClip = pickClip(clips, 'idle')
     const walkClip = pickClip(clips, 'walk')
     const runClip = pickClip(clips, 'run')
-    const actions: Record<'idle' | 'walk' | 'run', T.AnimationAction | undefined> = {
+    const attackClip = pickClip(clips, 'attack')
+    const actions: Record<'idle' | 'walk' | 'run' | 'attack', T.AnimationAction | undefined> = {
       idle: idleClip ? mixer.clipAction(stripHorizontalRootMotion(idleClip)) : undefined,
       walk: walkClip ? mixer.clipAction(stripHorizontalRootMotion(walkClip)) : undefined,
       run: runClip ? mixer.clipAction(stripHorizontalRootMotion(runClip)) : undefined,
+      attack: attackClip ? mixer.clipAction(stripHorizontalRootMotion(attackClip)) : undefined,
     }
-    let current: 'idle' | 'walk' | 'run' = 'idle'
+    let current: 'idle' | 'walk' | 'run' | 'attack' = 'idle'
     actions.idle?.play()
     return (dt: number, metresPerSecond: number, speedMult = 1) => {
-      const next: 'idle' | 'walk' | 'run' = metresPerSecond > 2.5 ? 'run' : metresPerSecond > 0.3 ? 'walk' : 'idle'
+      const next: 'idle' | 'walk' | 'run' | 'attack' =
+        metresPerSecond < 0 && actions.attack ? 'attack' : metresPerSecond > 2.5 ? 'run' : metresPerSecond > 0.3 ? 'walk' : 'idle'
       if (next !== current && actions[next]) {
         const prevAct = actions[current]
         const nextAct = actions[next]!
         nextAct.reset().setEffectiveTimeScale(speedMult).play()
-        if (prevAct && prevAct !== nextAct) prevAct.crossFadeTo(nextAct, 0.25, true)
+        if (prevAct && prevAct !== nextAct) prevAct.crossFadeTo(nextAct, 0.22, true)
         current = next
       } else if (actions[current]) {
         actions[current]!.setEffectiveTimeScale(speedMult)
