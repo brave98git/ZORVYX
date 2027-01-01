@@ -1,6 +1,7 @@
 import {remoteStep,unpackMove,MoveTrail,correct,deliverMove,PredictionWindow,BotPreview} from './movement'
 import {gait} from './rig'
-import {animateCharacterGlb,createCharacterGlbInstance} from './character-glb'
+import {animateCharacterGlb,createCharacterGlbInstance,disposeCharacterGlbInstance} from './character-glb'
+import {prepareGameCharacter,poseInterval} from './game-character'
 import * as THREE from 'three';
 import {FACES,OUTFITS,SUIT_COLORS,type Face,type SuitColor,type publicState} from '../../../packages/game/src/index'
 import {doors,height,nearbyDoor,nearbyLift,walk,room,plans,names,dirs,opening,stairs,lower,elevation,type Pos} from '../../../packages/game/src/manor'
@@ -299,6 +300,10 @@ async function savePhoto(){
 }
 
 function makeScene(container:HTMLElement){
+  let disposed=false
+  const gameCharacters=new Set<THREE.Group>()
+  const retiredModels=new Set<THREE.Group>()
+  const poseFrustum=new THREE.Frustum(),poseMatrix=new THREE.Matrix4(),poseSphere=new THREE.Sphere()
   const world=new THREE.Scene();world.background=new THREE.Color(0x81949a);world.fog=new THREE.FogExp2(0x81949a,.003);
   const camera=new THREE.PerspectiveCamera(75,1,.1,200);
   const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
@@ -374,7 +379,9 @@ function makeScene(container:HTMLElement){
       model.rotation.y=Math.PI
       const mesh=new THREE.Group();mesh.add(model);world.add(mesh);meshes.set(p.id,mesh)
       void createCharacterGlbInstance(charId).then(glb=>{
-       if(!meshes.has(p.id))return
+       if(disposed||!meshes.has(p.id)){disposeCharacterGlbInstance(glb);return}
+       prepareGameCharacter(glb,p.cursed)
+       gameCharacters.add(glb);retiredModels.add(model)
        if(p.cursed)glb.scale.setScalar(.84)
        glb.rotation.y=Math.PI
        mesh.remove(model);mesh.add(glb);movement.set(p.id,animateCharacterGlb(glb,p.cursed))
@@ -425,6 +432,9 @@ function makeScene(container:HTMLElement){
       }
       if(now-lastMove>=140)sendMove()
     }
+    camera.position.set(p.x,elevation(p)+rideHeight(me)+(me.cursed?2.38:1.67),p.z)
+    camera.rotation.set(pitch,yaw,0,'YXZ');camera.updateMatrixWorld()
+    poseFrustum.setFromProjectionMatrix(poseMatrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
     const fraction=preview.sample(now,view.selfId,p)
     for(const other of view.players){
       const mesh=meshes.get(other.id);if(!mesh)continue
@@ -450,7 +460,10 @@ function makeScene(container:HTMLElement){
       mesh.position.y=THREE.MathUtils.damp(mesh.position.y,y+rideHeight(other),22,dt)
       // Distant runners still move every frame. Only sample their limb poses less frequently.
       const poseDt=(gaitTime.get(other.id)??0)+dt
-      if(!other.cursed&&Math.hypot(target.x-p.x,target.z-p.z)>12&&poseDt<1/24){
+      poseSphere.center.copy(mesh.position);poseSphere.center.y+=other.cursed?1.7:.9
+      poseSphere.radius=other.cursed?3.5:1.5
+      const interval=poseInterval(Math.hypot(target.x-p.x,target.z-p.z),poseFrustum.intersectsSphere(poseSphere))
+      if(poseDt<interval){
         gaitTime.set(other.id,poseDt)
       }else{
         movement.get(other.id)?.(poseDt,other.ride?0:Math.min(other.cursed?6:5,pace/Math.max(dt,.001)))
@@ -475,6 +488,12 @@ function makeScene(container:HTMLElement){
   return {update,setLighting,fov:()=>camera.fov,cycleFov(){camera.fov=camera.fov===85?65:camera.fov+10;camera.updateProjectionMatrix()},
     capture(){renderer.render(world,camera);return new Promise<Blob|null>(resolve=>renderer.domElement.toBlob(resolve,'image/jpeg',.9))},
     destroy(){observer.disconnect();renderer.setAnimationLoop(null)
+      disposed=true
+      // Instances share cached geometry/textures. Dispose their private resources only.
+      for(const glb of gameCharacters){glb.removeFromParent();disposeCharacterGlbInstance(glb)}
+      gameCharacters.clear()
+      for(const model of retiredModels)world.add(model)
+      retiredModels.clear();meshes.clear();movement.clear();samples.clear();gaitTime.clear()
       world.traverse(o=>{if(o instanceof THREE.InstancedMesh)o.dispose();if(o instanceof THREE.Mesh){o.geometry.dispose();o.material.map?.dispose();o.material.roughnessMap?.dispose();o.material.dispose()}})
       sun.shadow.dispose();renderer.dispose();container.remove()
     }}
