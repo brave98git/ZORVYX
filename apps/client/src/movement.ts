@@ -1,5 +1,5 @@
 import type { publicState } from '../../../packages/game/src/index'
-import {walk,type Pos} from '../../../packages/game/src/manor.ts'
+import {walk,stairs,room,type Pos} from '../../../packages/game/src/manor.ts'
 
 // Retain corners while combining consecutive straight steps only if the shared
 // collision check also accepts the combined segment.
@@ -71,6 +71,33 @@ export function unpackMove(packet:Packet,current:View):View {
 // Never jump across a room on a single delayed update.
 export function remoteStep(dist:number,dt:number,speed:number){
   return Math.min(dist*(1-Math.exp(-22*dt)),Math.min(dt,.05)*Math.min(10,Math.max(speed,dist*8)))
+}
+
+// A short continuation of confirmed motion, never a speculative chase toward
+// the local player's unconfirmed position. No extra lead near capture range.
+export class BeastMotion {
+  private point:Pos|undefined
+  private tick=0
+  private arrival=0
+  private vx=0
+  private vz=0
+  update(p:Pos,tick:number,now:number,maxSpeed:number){
+    if(this.point&&tick<=this.tick)return
+    const elapsed=(tick-this.tick)/1000
+    if(this.point&&elapsed>0&&p.floor===this.point.floor){
+      this.vx=(p.x-this.point.x)/elapsed;this.vz=(p.z-this.point.z)/elapsed
+      const speed=Math.hypot(this.vx,this.vz)
+      if(speed>maxSpeed){this.vx*=maxSpeed/speed;this.vz*=maxSpeed/speed}
+    }else this.vx=this.vz=0
+    this.point={x:p.x,z:p.z,floor:p.floor};this.tick=tick;this.arrival=now
+  }
+  target(p:Pos,player:Pos,now:number,broken:number[],ride:boolean):Pos{
+    if(!this.point||ride||stairs(room(p))||p.floor!==this.point.floor)return p
+    if(p.floor===player.floor&&Math.hypot(p.x-player.x,p.z-player.z)<4)return p
+    const lead=Math.min(.15,Math.max(0,(now-this.arrival)/1000))
+    const q=walk(p,p.x+this.vx*lead,p.z+this.vz*lead,broken)
+    return q&&q.floor===p.floor&&!stairs(room(q))?q:p
+  }
 }
 
 // Keep one logical move in flight, even when a reply is lost.

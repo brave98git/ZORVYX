@@ -165,7 +165,7 @@ function stripHorizontalRootMotion(clip: T.AnimationClip): T.AnimationClip {
       v[i + 2] = z0
     }
   }
-  return clone
+  return clone.optimize()
 }
 
 function pickClip(clips: T.AnimationClip[], want: 'idle' | 'walk' | 'run' | 'attack'): T.AnimationClip | undefined {
@@ -181,6 +181,7 @@ export function animateCharacterGlb(root: T.Group, heavy = false) {
   const stats = root.userData.stats as CharacterGlbStats | undefined
   if (stats?.rigged && clips.length > 0) {
     const mixer = new T.AnimationMixer(root)
+    root.userData.releaseAnimation=()=>{mixer.stopAllAction();mixer.uncacheRoot(root)}
     const idleClip = pickClip(clips, 'idle')
     const walkClip = pickClip(clips, 'walk')
     const runClip = pickClip(clips, 'run')
@@ -192,6 +193,7 @@ export function animateCharacterGlb(root: T.Group, heavy = false) {
       attack: attackClip ? mixer.clipAction(stripHorizontalRootMotion(attackClip)) : undefined,
     }
     let current: 'idle' | 'walk' | 'run' | 'attack' = 'idle'
+    const fading=new Map<T.AnimationAction,number>()
     actions.idle?.play()
     return (dt: number, metresPerSecond: number, speedMult = 1) => {
       const next: 'idle' | 'walk' | 'run' | 'attack' =
@@ -199,13 +201,22 @@ export function animateCharacterGlb(root: T.Group, heavy = false) {
       if (next !== current && actions[next]) {
         const prevAct = actions[current]
         const nextAct = actions[next]!
+        fading.delete(nextAct)
+        nextAct.stopFading().setEffectiveWeight(1)
         nextAct.reset().setEffectiveTimeScale(speedMult).play()
-        if (prevAct && prevAct !== nextAct) prevAct.crossFadeTo(nextAct, 0.22, true)
+        if (prevAct && prevAct !== nextAct) {
+          prevAct.crossFadeTo(nextAct, 0.22, true)
+          fading.set(prevAct,.22)
+        }
         current = next
       } else if (actions[current]) {
         actions[current]!.setEffectiveTimeScale(speedMult)
       }
       mixer.update(dt)
+      for(const [action,left] of fading){
+        if(left<=dt){action.stop();fading.delete(action)}
+        else fading.set(action,left-dt)
+      }
     }
   }
 
@@ -223,10 +234,15 @@ export function animateCharacterGlb(root: T.Group, heavy = false) {
 }
 
 export function disposeCharacterGlbInstance(root: T.Group) {
+  root.userData.releaseAnimation?.()
+  delete root.userData.releaseAnimation
+  const skeletons=new Set<T.Skeleton>()
   root.traverse(node => {
+    if(node instanceof T.SkinnedMesh)skeletons.add(node.skeleton)
     if (node instanceof T.Mesh) {
       const mats = Array.isArray(node.material) ? node.material : [node.material]
       for (const mat of mats) mat.dispose()
     }
   })
+  for(const skeleton of skeletons)skeleton.dispose()
 }
