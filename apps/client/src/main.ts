@@ -2,6 +2,7 @@ import {roomChat} from './chat'
 let chat:ReturnType<typeof roomChat>|undefined
 import {remoteStep,unpackMove,MoveTrail,correct,deliverMove,PredictionWindow,BotPreview,BeastMotion} from './movement'
 import {gait} from './rig'
+import {buildCity} from './city'
 import {animateCharacterGlb,createCharacterGlbInstance,disposeCharacterGlbInstance} from './character-glb'
 import {prepareGameCharacter,poseInterval} from './game-character'
 import * as THREE from 'three';
@@ -162,7 +163,7 @@ async function enter(mode:'create'|'join'){
   const room=(document.querySelector<HTMLInputElement>('#room-code')?.value??'').trim().toUpperCase();
   if(name.length<2){toast('Please enter at least 2 letters for your name.');return;}
   try{
-    const appearance={look:JSON.parse(document.querySelector<HTMLInputElement>('#look')?.value??'[]'),outfit:document.querySelector<HTMLSelectElement>("#outfit")?.value,face:selectedFace,suitColor:selectedSuitColor};
+    const appearance={map:document.querySelector<HTMLSelectElement>('#map-choice')?.value,look:JSON.parse(document.querySelector<HTMLInputElement>('#look')?.value??'[]'),outfit:document.querySelector<HTMLSelectElement>("#outfit")?.value,face:selectedFace,suitColor:selectedSuitColor};
     const data=await api(mode==='create'?'/api/rooms':'/api/rooms/join','POST',mode==='create'?{name,...appearance}:{name,code:room,...appearance});
     code=data.code;token=data.token;playerName=name;
     sessionStorage.setItem(roomKey,code);sessionStorage.setItem(tokenKey,token);sessionStorage.setItem('zorvyx-name',name);sessionStorage.setItem('zorvyx-face',selectedFace);sessionStorage.setItem('zorvyx-suit',selectedSuitColor);
@@ -183,14 +184,20 @@ function renderHome(){
 }
 function renderLobby(){
   const state=view!;
-  app.innerHTML=`<div class="shell lobby-shell"><header class="site-header"><img class="room-logo" src="/zorvyx.svg" alt="ZORVYX"><button id="leave" class="text-button">Leave room</button></header><main class="lobby"><div class="lobby-head"><div class="lobby-intro"><h1>Grand Oakwood Manor</h1><p>Invite friends with the room code. One of you will hunt the rest.</p><div class="lobby-stat-row"><span><b>120</b> seconds</span><span><b>3</b> floors</span><span><b>1</b> beast</span></div></div><button id="copy" class="code-chip"><span>ROOM CODE</span><b>${escape(code)}</b><small>Copy code</small><i>⧉</i></button></div><div class="lobby-grid"><section class="panel player-panel"><div class="panel-heading"><div><span class="panel-kicker">Players</span><h2>Room lobby</h2></div><strong>${state.players.length} <small>/ 12</small></strong></div><div class="roster">${state.players.map(player=>`<div class="roster-row"><span class="avatar" data-hero="${OUTFITS.indexOf(player.outfit)}"></span><b class="roster-name" title="${escape(player.name)}">${escape(player.name)}</b><small>${player.bot?'BOT':player.id===state.host?'HOST':'PLAYER'}</small><i></i></div>`).join('')}</div><div class="panel-bottom"><p><span class="status-dot"></span>${state.players.length<5?(state.isHost?'Invite friends or add bots to reach 5':'Waiting for 5 players'):'Ready to start'}</p>${state.isHost?'<button id="add-bot" class="secondary">Add bot</button><button id="start" class="primary">Start hunt</button>':'<span>Waiting for the host…</span>'}</div></section><section class="panel brief-panel"><div class="panel-heading"><div><span class="panel-kicker">Ground floor</span><h2>Manor map</h2></div><strong>3 <small>FLOORS</small></strong></div>${chart(0)}<p>Run for two minutes. The beast wins by catching everyone. Press V to see the stairs.</p></section></div></main></div>`;
+  app.innerHTML=`<div class="shell lobby-shell"><header class="site-header"><img class="room-logo" src="/zorvyx.svg" alt="ZORVYX"><button id="leave" class="text-button">Leave room</button></header><main class="lobby"><div class="lobby-head"><div class="lobby-intro"><h1>${state.map==='city'?'City District':'Grand Oakwood Manor'}</h1><p>Invite friends with the room code. One of you will hunt the rest.</p><div class="lobby-stat-row"><span><b>120</b> seconds</span><span><b>3</b> levels</span><span><b>1</b> beast</span></div></div><button id="copy" class="code-chip"><span>ROOM CODE</span><b>${escape(code)}</b><small>Copy code</small><i>⧉</i></button></div><div class="lobby-grid"><section class="panel player-panel"><div class="panel-heading"><div><span class="panel-kicker">Players</span><h2>Room lobby</h2></div><strong>${state.players.length} <small>/ 12</small></strong></div><div class="roster">${state.players.map(player=>`<div class="roster-row"><span class="avatar" data-hero="${OUTFITS.indexOf(player.outfit)}"></span><b class="roster-name" title="${escape(player.name)}">${escape(player.name)}</b><small>${player.bot?'BOT':player.id===state.host?'HOST':'PLAYER'}</small><i></i></div>`).join('')}</div><div class="panel-bottom"><p><span class="status-dot"></span>${state.players.length<5?(state.isHost?'Invite friends or add bots to reach 5':'Waiting for 5 players'):'Ready to start'}</p>${state.isHost?'<button id="add-bot" class="secondary">Add bot</button><button id="start" class="primary">Start hunt</button>':'<span>Waiting for the host…</span>'}</div></section><section class="panel brief-panel"><div class="panel-heading"><div><span class="panel-kicker">Ground level</span><h2>${state.map==='city'?'City map':'Manor map'}</h2></div><strong>3 <small>FLOORS</small></strong></div>${state.map==='city'?cityChart(0):chart(0)}<p>Run for two minutes. The beast wins by catching everyone. Press V to see the stairs.</p></section></div></main></div>`;
   document.querySelectorAll<HTMLElement>('[data-hero]').forEach(el=>Object.assign(el.style,el.dataset.hero==='-1'?monsterPortrait:portrait(Number(el.dataset.hero))))
   document.querySelector('#leave')?.addEventListener('click',exitGame);document.querySelector('#copy')?.addEventListener('click',copyCode);
   document.querySelector('#add-bot')?.addEventListener('click',()=>action('add-bot'));document.querySelector('#start')?.addEventListener('click',()=>action('start'));
 }
 function renderEnded(){
-  app.innerHTML=`<div class="result-screen"><div class="result-inner"><img class="room-logo" src="/zorvyx.svg" alt="ZORVYX"><div class="eyebrow">ROUND OVER</div><div class="result-symbol">✦</div><h1>${escape(view?.winner)}</h1><p>Won the hunt at Grand Oakwood Manor.</p><button id="leave" class="primary">Back to home</button></div></div>`;
+  app.innerHTML=`<div class="result-screen"><div class="result-inner"><img class="room-logo" src="/zorvyx.svg" alt="ZORVYX"><div class="eyebrow">ROUND OVER</div><div class="result-symbol">✦</div><h1>${escape(view?.winner)}</h1><p>Won the hunt at ${view?.map==='city'?'City District':'Grand Oakwood Manor'}.</p><button id="leave" class="primary">Back to home</button></div></div>`;
   document.querySelector('#leave')?.addEventListener('click',exitGame);
+}
+function cityChart(f:number){
+ return chart(f).replaceAll('Oakwood floor plan','City District route map')
+ .replaceAll('Rear','Station').replaceAll('courtyard','streets').replaceAll('Conservatory','Market')
+ .replaceAll('Billiard','Rooftop').replaceAll('Grand','Central').replaceAll('foyer','plaza')
+ .replaceAll('Library','Arcade').replaceAll('Ballroom','Warehouse')
 }
 function chart(f:number){
  const labels=new Set<string>()
@@ -234,7 +241,7 @@ async function displayMap(hud:HTMLElement){
  hud.querySelector('.pause-card')?.classList.toggle('model-open',threeMap)
  const help=hud.querySelector<HTMLElement>('.route-help')!
  help.textContent=threeMap?'Drag to rotate · Scroll or pinch to zoom · Shift-drag or use two fingers to pan':'Plan your route. Keep moving to stay safe.'
- if(!__DEVELOPER__||!threeMap){host.innerHTML=chart(mapped);return}
+ if(!__DEVELOPER__||!threeMap){host.innerHTML=view?.map==='city'?cityChart(mapped):chart(mapped);return}
  host.textContent='Loading manor…'
  try{
    const url='/manor-map.js'
@@ -253,13 +260,13 @@ function renderHud(){
  const hud=document.querySelector<HTMLElement>('#hud')!
  const me=self()!
  const symbol=(path:string)=>`<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke-width="1.7" stroke-linejoin="round"><path d="${path}"/></svg>`
- hud.innerHTML=`<div class="oakbar"><div class="agent-badge"><span class="game-face" data-hero="${me.cursed?-1:OUTFITS.indexOf(me.outfit)}"></span><div><small>${me.caught?'CAUGHT':me.cursed?'KROTHAR':'SURVIVOR'}</small><strong>${escape(me.name)}</strong></div></div><div class="location"><small>GRAND OAKWOOD MANOR</small><span id="place"></span></div><div class="clockbox"><small>TIME LEFT</small><b id="clock"></b></div><button id="map">${symbol("M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2ZM9 3v16M15 5v16")} Map <kbd>V</kbd></button><button id="menu">${symbol("M3 6h18M3 12h18M3 18h18")} Menu <kbd>Esc</kbd></button></div>
+ hud.innerHTML=`<div class="oakbar"><div class="agent-badge"><span class="game-face" data-hero="${me.cursed?-1:OUTFITS.indexOf(me.outfit)}"></span><div><small>${me.caught?'CAUGHT':me.cursed?'KROTHAR':'SURVIVOR'}</small><strong>${escape(me.name)}</strong></div></div><div class="location"><small>${view?.map==='city'?'CITY DISTRICT':'GRAND OAKWOOD MANOR'}</small><span id="place"></span></div><div class="clockbox"><small>TIME LEFT</small><b id="clock"></b></div><button id="map">${symbol("M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2ZM9 3v16M15 5v16")} Map <kbd>V</kbd></button><button id="menu">${symbol("M3 6h18M3 12h18M3 18h18")} Menu <kbd>Esc</kbd></button></div>
  <div class="hunt-status"><span class="status-flare"></span><span id="goal"></span></div>
  <aside class="crew-hud" aria-label="Players"><small>YOUR ROOM</small>${view!.players.map(p=>`<div class="crew-chip ${p.caught?'caught':p.cursed?'beast':''}" data-player="${p.id}"><span class="game-face" data-hero="${p.cursed?-1:OUTFITS.indexOf(p.outfit)}"></span><span>${escape(p.name)}</span><b>${p.caught?'Caught':p.cursed?'Beast':'Alive'}</b></div>`).join('')}</aside>
  <div class="oakfoot"><span id="hint"></span><span class="control-note"><kbd>W A S D</kbd> Run <i>·</i> <kbd>Shift</kbd> Walk <i>·</i> Drag to look</span></div>
  <div class="touch-controls"><button data-key="w">▲</button><div><button data-key="a">◀</button><button data-key="s">▼</button><button data-key="d">▶</button></div><div><button data-action="up">E ↑</button><button data-action="down">Q ↓</button><button data-action="break">F ✕</button></div></div>
- ${paused||mapOpen?`<div class="game-modal"><div class="modal-card pause-card" role="dialog" aria-modal="true" aria-label="${mapOpen?'Manor map':'Game menu'}"><div class="modal-top"><span>${mapOpen?'EXPLORE THE ESTATE':'GAME SETTINGS'}</span><button id="back" aria-label="Resume game">Resume ↗</button></div>
- ${mapOpen?`<div class="map-heading"><h2>Grand Oakwood Manor</h2>${__DEVELOPER__?'<div class="map-mode" role="group" aria-label="Map view"><button data-mode="2">2D</button><button data-mode="3">3D</button></div>':''}</div><p class="route-help"></p><div class="floor-tabs">${levels.map((l,i)=>`<button class="setting-toggle" data-level="${i}" aria-pressed="${mapped===i}">${l}</button>`).join('')}<button class="setting-toggle" data-level="-1" hidden>All floors</button></div><div id="plan"></div><div class="map-legend"><span><i class="you"></i>You</span><span><i class="lift"></i>Lift</span><span><i class="stair"></i>Stairs</span><span><i class="door"></i>Breakable door</span><span class="secret-key"><i></i>Secret passage</span></div><p class="map-help">Walk onto stairs to climb. <kbd>E</kbd> Lift up · <kbd>Q</kbd> Lift down · <kbd>F</kbd> Break door</p>`:`<h2>Game menu</h2><p>Room <strong>${escape(code)}</strong> · The round keeps running.</p><div class="pause-links"><button id="sound"><small>AUDIO</small>Sound ${soundEnabled()?'on':'off'}</button><button id="light"><small>ATMOSPHERE</small>${lightMode==='day'?'Daylight':'Night'}</button><button id="photo"><small>CAPTURE</small>Save photo</button><button id="fov"><small>CAMERA</small>Field of view ${scene?.fov()}°</button></div><div class="howto"><h3>How to play</h3><p>Run with WASD. Hold Shift to walk. Drag to look. Use stairs or lifts to change floors. The beast catches survivors by getting close.</p></div>`}
+ ${paused||mapOpen?`<div class="game-modal"><div class="modal-card pause-card" role="dialog" aria-modal="true" aria-label="${mapOpen?(view?.map==='city'?'City map':'Manor map'):'Game menu'}"><div class="modal-top"><span>${mapOpen?'EXPLORE THE ESTATE':'GAME SETTINGS'}</span><button id="back" aria-label="Resume game">Resume ↗</button></div>
+ ${mapOpen?`<div class="map-heading"><h2>${view?.map==='city'?'City District':'Grand Oakwood Manor'}</h2>${__DEVELOPER__&&view?.map!=='city'?'<div class="map-mode" role="group" aria-label="Map view"><button data-mode="2">2D</button><button data-mode="3">3D</button></div>':''}</div><p class="route-help"></p><div class="floor-tabs">${levels.map((l,i)=>`<button class="setting-toggle" data-level="${i}" aria-pressed="${mapped===i}">${l}</button>`).join('')}<button class="setting-toggle" data-level="-1" hidden>All floors</button></div><div id="plan"></div><div class="map-legend"><span><i class="you"></i>You</span><span><i class="lift"></i>Lift</span><span><i class="stair"></i>Stairs</span><span><i class="door"></i>Breakable door</span><span class="secret-key"><i></i>Secret passage</span></div><p class="map-help">Walk onto stairs to climb. <kbd>E</kbd> Lift up · <kbd>Q</kbd> Lift down · <kbd>F</kbd> Break door</p>`:`<h2>Game menu</h2><p>Room <strong>${escape(code)}</strong> · The round keeps running.</p><div class="pause-links"><button id="sound"><small>AUDIO</small>Sound ${soundEnabled()?'on':'off'}</button><button id="light"><small>ATMOSPHERE</small>${lightMode==='day'?'Daylight':'Night'}</button><button id="photo"><small>CAPTURE</small>Save photo</button><button id="fov"><small>CAMERA</small>Field of view ${scene?.fov()}°</button></div><div class="howto"><h3>How to play</h3><p>Run with WASD. Hold Shift to walk. Drag to look. Use stairs or lifts to change floors. The beast catches survivors by getting close.</p></div>`}
  <button id="quit" class="pause-leave">Leave game <span>↗</span></button></div></div>`:''}`
  hud.querySelectorAll<HTMLElement>('[data-hero]').forEach(el=>Object.assign(el.style,el.dataset.hero==='-1'?monsterPortrait:portrait(Number(el.dataset.hero))))
  hud.querySelectorAll<HTMLButtonElement>('[data-action]').forEach(el=>el.onclick=()=>action(el.dataset.action!))
@@ -287,7 +294,7 @@ function toggleMap(){stacked=false;cameraState=undefined;playSound('click');mapp
 function updateHud(p:Pos){
  const me=self()!,t=elapsed(),left=Math.max(0,Math.ceil(120-t/1000))
  const write=(id:string,value:string)=>{const e=document.getElementById(id);if(e&&e.textContent!==value)e.textContent=value}
- write('place',names[room(p)]+' · '+levels[p.floor])
+ write('place',view?.map==='city'?['Station streets','Market level','Connected rooftops'][p.floor]:names[room(p)]+' · '+levels[p.floor])
  write('hint',me.caught?'Press Esc to leave the game':me.ride?'Lift moving…':nearbyLift(p)?[p.floor<2?'E · Go up':'',p.floor>0?'Q · Go down':''].filter(Boolean).join('   /   '):nearbyDoor(p,view!.broken)>=0?'F · Smash door':stairs(room(p))?'Keep moving to climb or go down':'Walk onto stairs to climb')
  write('clock',Math.floor(left/60)+':'+String(left%60).padStart(2,'0'))
  write('goal',me.caught?'You were caught':t<8000?'Beast released in '+Math.ceil(8-t/1000)+'s':(me.cursed?'Catch the survivors':'Avoid the beast')+' · '+view!.players.filter(q=>!q.cursed&&!q.caught).length+' left')
@@ -338,7 +345,7 @@ function makeScene(container:HTMLElement){
   renderer.domElement.addEventListener('pointerup',up)
   renderer.domElement.addEventListener('pointercancel',up)
   yaw=self()?.cursed?Math.PI:0
-  const setFloor=buildMansion(world),sky=skyline(world)
+  const setFloor=view?.map==='city'?buildCity(world):buildMansion(world),sky=view?.map==='city'?()=>{}:skyline(world)
   const ambient=new THREE.HemisphereLight(0xffeedb,0x8295ab,1.45)
   const sun=new THREE.DirectionalLight(0xffdfbc,1.75);sun.position.set(12,40,36)
   sun.target.position.set(31,0,21);world.add(sun.target)
@@ -562,4 +569,5 @@ async function poll(){
  try {const pollingCode=code,pollingToken=token;try{const next=await api(`/api/room?code=${encodeURIComponent(code)}`) as View;if(code===pollingCode&&token===pollingToken)acceptState(next);}catch(error){if(code!==pollingCode||token!==pollingToken)return;const message=(error as Error).message;if(message.includes('old game')||message.includes('old map')||message.includes('Session')){leave();toast('Please make a new room for the mansion game.');}else if(!view)toast(message);}} finally { polling=false }
 }
 poll();setInterval(()=>{if(view?.phase!=='ended' && !(view?.phase==='active' && !reconcileOnNext && (performance.now()-lastMove<350 || (moveBusy&&performance.now()-lastMove<1200&&view.players.every(p=>p.bot||p.id===view!.selfId)))))void poll()},350);render();
+
 

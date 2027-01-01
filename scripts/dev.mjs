@@ -76,7 +76,7 @@ const server = createServer(async (incoming, outgoing) => {
       headers: incoming.headers,
       body: ['GET', 'HEAD'].includes(incoming.method) ? undefined : Buffer.concat(chunks)
     });
-    const response = await worker.fetch(request, { DB, VOICE_ICE_SERVERS:process.env.VOICE_ICE_SERVERS });
+    const response = await worker.fetch(request, { DB, VOICE_ICE_SERVERS:process.env.VOICE_ICE_SERVERS, DEVELOPER_EMAILS:process.env.DEVELOPER_EMAILS });
     outgoing.writeHead(response.status, Object.fromEntries(response.headers));
     outgoing.end(Buffer.from(await response.arrayBuffer()));
   } catch (error) {
@@ -104,3 +104,4 @@ server.on('upgrade',(request,socket,head)=>{
     })
   })
 })
+

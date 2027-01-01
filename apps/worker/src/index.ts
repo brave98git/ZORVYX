@@ -162,7 +162,7 @@ export default {
         const player = makePlayer(crypto.randomUUID(), crypto.randomUUID(), nameOf(data.name), Date.now(), false, faceOf(data.face), suitColorOf(data.suitColor), outfitOf(data.outfit),data.look);
         for (let i = 0; i < 6; i++) {
           const code = Array.from(crypto.getRandomValues(new Uint8Array(6)), n => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[n % 32]).join('');
-          const state = createRoom(code, player, Date.now());
+          const state = createRoom(code, player, Date.now(),data.map==='city'?'city':'manor');
           try {
             await env.DB.prepare('INSERT INTO rooms (code,state,revision,created_at) VALUES (?,?,0,?)').bind(code, JSON.stringify(state), Date.now()).run();
             return json({ code, token: player.token, state: publicState(state, player.id, 0) }, 201);

@@ -154,3 +154,18 @@ test('chat checks membership, deduplicates retries and keeps messages out of mov
  await request('/api/action','POST',{code,action:{kind:'leave'}},other.token)
  assert.equal((await send('bye','6',other.token)).status,403)
 })
+
+ test('city room choice is shared by players and stays active through a match',async()=>{
+  const made=await request('/api/rooms','POST',{name:'CityHost',map:'city'})
+  assert.equal(made.status,201)
+  assert.equal(made.data.state.map,'city')
+  const {code,token}=made.data
+  const joined=await request('/api/rooms/join','POST',{code,name:'CityGuest'})
+  assert.equal(joined.data.state.map,'city')
+  for(let i=0;i<3;i++)await request('/api/action','POST',{code,action:{kind:'add-bot'}},token)
+  const started=await request('/api/action','POST',{code,action:{kind:'start'}},token)
+  assert.equal(started.data.phase,'active')
+  assert.equal(started.data.map,'city')
+  const guest=await request('/api/room?code='+code,'GET',undefined,joined.data.token)
+  assert.equal(guest.data.map,'city')
+ })

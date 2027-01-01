@@ -196,3 +196,17 @@ body:has(.zx dialog[open]){overflow:hidden}
 .zx .beta-portrait{height:36dvh;background-repeat:no-repeat;background-size:contain!important;background-color:#d2d2d2;background-position:center!important}
 @media(max-width:760px){.zx .rules{grid-template-columns:1fr}.zx .edition{margin-left:6px;font-size:11px}}
 @media(max-width:420px){.zx .edition{display:none}}
+.zx .map-selector{display:flex;gap:10px;flex-wrap:wrap;margin:20px 0}.zx .map-selector button{border:1px solid #ffffff38;background:#211e1b;padding:12px 18px;color:#fff4e5;border-radius:5px}.zx .map-selector button[aria-pressed=true]{border-color:#ff986e;background:#37251d}.zx .map-selector span{display:block;font-size:11px;color:#dfb293}.zx .city-demo{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(240px,1fr);gap:24px;background:#1c1a18;padding:24px;border-radius:8px}.zx .city-plan{position:relative;aspect-ratio:1.65;background:#1b252b}.zx .city-plan svg{position:absolute;inset:0;width:100%;height:100%}.zx .city-block{position:absolute;padding:5px;background:#566;color:white;border:2px solid #ffffff60;border-radius:3px;font-size:clamp(10px,1vw,16px);line-height:1.1;text-align:center;white-space:normal}.zx .city-block.selected{border-color:#ffbd86;box-shadow:0 0 0 2px #ffbd8650}.zx .city-detail{align-self:center}.zx .city-detail span,.zx .city-detail strong{font-size:12px;color:#ffad7d}.zx .city-detail h3{font-size:clamp(28px,3vw,46px);margin:10px 0}.zx .city-detail p{line-height:1.55}@media(max-width:800px){.zx .city-demo{grid-template-columns:1fr;padding:12px}.zx .city-block{font-size:10px}.zx .city-detail{padding:8px}}
+.zx .room-map-choice{display:grid;gap:9px;padding:13px 0;border-block:1px solid #ffffff29}
+.zx .room-map-choice>strong{font:700 20px Goodfish;color:#fff3e6}
+.zx .room-map-choice>select{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.zx .room-map-options{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.zx .room-map-options button{display:block;text-align:left;white-space:normal;height:auto;min-height:79px;padding:10px;border:1px solid #ffffff3a;background:#27231f;color:#fff3e6;border-radius:5px;font:700 14px Jakarta}
+.zx .room-map-options button[aria-pressed=true]{border:2px solid #ff986e;background:#3b291f}
+.zx .room-map-options small{display:block;margin-top:6px;color:#d8c7b6;font:400 11px/1.35 Jakarta;letter-spacing:0}
+.zx .room-map-choice>a{justify-self:start;color:#ffad84;font-size:13px}
+.zx dialog.play{width:min(95vw,960px)}
+.zx .play .inner{grid-template-columns:35% 65%}
+.zx .entry-form{padding:27px 28px;gap:11px}
+.zx .entry-form h3{font-size:33px}
+@media(max-width:700px){.zx .play .inner{grid-template-columns:1fr}.zx .entry-form{padding:29px 15px 15px}.zx .room-map-options button{font-size:12px;min-height:67px;padding:7px}.zx .room-map-options small{font-size:10px}}
