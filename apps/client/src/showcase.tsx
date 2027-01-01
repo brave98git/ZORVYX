@@ -2,7 +2,7 @@ import {createRoot} from 'react-dom/client'
 import {useEffect,useRef,useState} from 'react'
 import {MotionConfig,motion,useReducedMotion} from 'framer-motion'
 import {Viewer,previews,download,type LightPreset,type ModelInfo} from './viewer'
-import {catalog,heroes,heights,roles,items,options} from './catalog'
+import {catalog,heroes,heights,roles,items} from './catalog'
 import {OUTFITS} from '../../../packages/game/src/index'
 import {plans,names,lifts,doors} from '../../../packages/game/src/manor'
 import art from '../assets/krothar.webp'
@@ -37,7 +37,7 @@ function Showcase({chart,enter,playerName,light,setLight}:Props){
  const reduce=useReducedMotion()
  const [selectedMap,setSelectedMap]=useState<'manor'|'city'>('manor')
  const [filter,setFilter]=useState(0),[selected,pick]=useState(0),[looks,setLooks]=useState(()=>heroes.map(()=>[0,0,0,0,0])),[modal,open]=useState(''),[id,change]=useState(0),[turn,spin]=useState(!reduce),[wire,mesh]=useState(false),[live,toggle]=useState(false),[images,ready]=useState<string[]>([]),[navigation,menu]=useState(false)
- const dialog=useRef<HTMLDialogElement>(null),arm=useRef<HTMLElement>(null)
+ const dialog=useRef<HTMLDialogElement>(null),arm=useRef<HTMLElement>(null),rosterRail=useRef<HTMLDivElement>(null)
  useEffect(()=>{if(!__DEVELOPER__)return;const io=new IntersectionObserver(([e])=>{if(e.isIntersecting){io.disconnect();try{ready(previews())}catch{}}},{rootMargin:'350px'});io.observe(arm.current!);return ()=>io.disconnect()},[])
  useEffect(()=>{if(modal)dialog.current?.showModal();else dialog.current?.close()},[modal])
  const inspect=(i:number)=>{change(i);open('viewer')}
@@ -98,8 +98,8 @@ function Showcase({chart,enter,playerName,light,setLight}:Props){
  </motion.div>
  <div className="base"><a href="#manor"><Icon name="down"/>Explore both maps</a>{__DEVELOPER__&&<button className="orbit" onClick={()=>toggle(!live)}><Icon name="spin"/>{live?'SHOW ART':'VIEW IN 3D'}</button>}</div>
  </div>
- <section id="roster"><div className="flex items-center justify-between flex-wrap gap-4"><h2>Survivors</h2><div className="switches">{['All','Male','Female'].map((v,i)=><button key={v} aria-pressed={i===filter} onClick={()=>setFilter(i)}>{v}</button>)}</div></div>
- <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">{heroes.map((v,i)=>filter&&filter!==(i<4?1:2)?null:<motion.button {...reveal(i%4)} className="tile" key={v} onClick={()=>{change(i+1);open('custom')}}><div className="portrait" style={portrait(i)}/><div className="label"><strong>{v}</strong><span>{roles[i]} · {heights[i]} cm</span><Icon name="next"/></div></motion.button>)}</div></section>
+ <section id="roster"><div className="roster-heading"><div><h2>Survivors</h2><p>Choose a survivor to see the 3D model. Scroll sideways to browse the full roster.</p></div><div className="roster-tools"><div className="switches">{['All','Male','Female'].map((v,i)=><button key={v} aria-pressed={i===filter} onClick={()=>setFilter(i)}>{v}</button>)}</div><div className="roster-arrows"><button aria-label="Scroll survivors left" onClick={()=>rosterRail.current?.scrollBy({left:-420,behavior:'smooth'})}>Left</button><button aria-label="Scroll survivors right" onClick={()=>rosterRail.current?.scrollBy({left:420,behavior:'smooth'})}>Right</button></div></div></div>
+ <div className="roster-layout"><div className="roster-rail" ref={rosterRail}>{heroes.map((v,i)=>filter&&filter!==(i<4?1:2)?null:<motion.button {...reveal(i%4)} className="tile" aria-pressed={selected===i} key={v} onClick={()=>pick(i)}><div className="portrait" style={portrait(i)}/><div className="label"><strong>{v}</strong><span>{roles[i]} · {heights[i]} cm</span></div></motion.button>)}</div><aside className="roster-preview"><div className="roster-viewer"><Viewer id={selected+1} look={looks[selected]} rotate={turn} lightPreset={lightPreset}/></div><div className="roster-preview-info"><div><span>3D survivor preview</span><h3>{heroes[selected]}</h3><p>{roles[selected]} · {heights[selected]} cm</p></div><button className="launch" onClick={()=>open('play')}>Play as {heroes[selected]}</button></div></aside></div></section>
  {__DEVELOPER__?<section id="krothar" className="boss"><div className="viewport"><Viewer id={0} rotate={turn} wire={wire} grid={grid} skeleton={skeleton} running={running} speed={speed} lightPreset={lightPreset} resetKey={resetKey} onInfo={setInfo}/><div className="stage-hint">Drag to orbit · Scroll to zoom</div></div><div className="boss-tools"><h2>Krothar</h2><p>Bone horns, interlocking armour and a trail of molten cracks.</p>{dims}{studioControls(true)}{save(0)}</div></section>:
  <section id="krothar" className="rules">
   <div><h2>How to play</h2><button className="launch" onClick={()=>open('play')}>Create or join a room</button></div>
@@ -130,16 +130,10 @@ function Showcase({chart,enter,playerName,light,setLight}:Props){
  <h3>Enter the hunt</h3><p>5 to 12 players, including any bots you add.</p>
  <div className="casting-options">{heroes.map((hero,i)=><button key={hero} aria-label={hero} title={hero} aria-pressed={selected===i} style={{...portrait(i),backgroundSize:"210% auto",backgroundPosition:"50% 5%"}} onClick={()=>pick(i)}/>)}</div>
  <div className="room-map-choice"><strong>Choose your map</strong><select id="map-choice" aria-label="Map" value={selectedMap} onChange={e=>setSelectedMap(e.target.value as 'manor'|'city')}><option value="manor">Grand Oakwood Manor</option><option value="city">City District</option></select><div className="room-map-options"><button aria-pressed={selectedMap==='manor'} onClick={()=>setSelectedMap('manor')}>Grand Oakwood Manor<small>Three floors · stairs, lifts and secret passages</small></button><button aria-pressed={selectedMap==='city'} onClick={()=>setSelectedMap('city')}>City District<small>Station streets · market level · rooftops</small></button></div><a href="#manor" onClick={()=>open('')}>See map details</a></div><label>Your name<input id="player-name" placeholder="Enter your name" maxLength={20} defaultValue={playerName}/></label><label>Hero<select id="outfit" value={OUTFITS[selected]} onChange={e=>pick(e.target.selectedIndex)}>{heroes.map((v,i)=><option key={v} value={OUTFITS[i]}>{v}</option>)}</select></label><input type="hidden" id="look" value={JSON.stringify(looks[selected])}/><label>Lighting<select defaultValue={light} onChange={e=>setLight(e.target.value as 'day'|'night')}><option value="day">Day</option><option value="night">Night</option></select></label>
- <button className="launch" onClick={()=>enter('create')}>Create a room</button><div className="flex gap-3"><input id="room-code" placeholder="Room code" maxLength={6} aria-label="Room code"/><button className="outline" onClick={()=>enter('join')}>Join room</button></div></div></>:modal&&<>
- <small>CUSTOMISE HERO</small>
- <select aria-label="Choose a model" value={id} onChange={e=>change(+e.target.value)}>{catalog.map((v,i)=>(i>0&&i<9)?<option key={v} value={i}>{v}</option>:null)}</select>
- {__DEVELOPER__?<Viewer id={id} look={looks[id-1]} rotate={false} wire={false} grid={grid} lightPreset={lightPreset}/>:<div className="beta-portrait" style={portrait(id-1)}/>}
- {Object.entries(options).map(([k,values],i)=><label key={k}>{k}<select aria-label={k} value={looks[id-1][i]} onChange={e=>setLooks(looks.map((l,n)=>n===id-1?l.map((v,j)=>j===i?+e.target.value:v):l))}>{values.map((v,j)=><option value={j} key={v}>{v}</option>)}</select></label>)}<button className="launch" onClick={()=>{pick(id-1);open('play')}}>Play as {catalog[id]}</button>
- {save(id)}</>}
+ <button className="launch" onClick={()=>enter('create')}>Create a room</button><div className="flex gap-3"><input id="room-code" placeholder="Room code" maxLength={6} aria-label="Room code"/><button className="outline" onClick={()=>enter('join')}>Join room</button></div></div></>:null}
  </div>}</dialog>
  </div></MotionConfig>
 }
 export function mount(el:HTMLElement,props:Props){
  const root=createRoot(el);root.render(<Showcase {...props}/>);return ()=>root.unmount()
 }
-
