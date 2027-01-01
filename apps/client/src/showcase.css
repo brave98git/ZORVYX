@@ -210,29 +210,22 @@ body:has(.zx dialog[open]){overflow:hidden}
 .zx .entry-form{padding:27px 28px;gap:11px}
 .zx .entry-form h3{font-size:33px}
 @media(max-width:700px){.zx .play .inner{grid-template-columns:1fr}.zx .entry-form{padding:29px 15px 15px}.zx .room-map-options button{font-size:12px;min-height:67px;padding:7px}.zx .room-map-options small{font-size:10px}}
-/* Compact survivor carousel and persistent 3D inspection pane. */
+/* Full-width survivor carousel. */
 .zx .roster-heading{display:flex;align-items:end;justify-content:space-between;gap:24px;margin-bottom:20px}
 .zx .roster-heading h2{margin:0 0 8px}
 .zx .roster-heading p{margin:0;color:#cbbeb0;font-size:15px}
 .zx .roster-tools{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .zx .roster-arrows{display:flex;gap:6px}
 .zx .roster-arrows button{border:1px solid #ffffff4a;border-radius:5px;padding:12px;color:#fff3e7;background:#29231f}
-.zx .roster-layout{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(260px,.85fr);gap:22px;align-items:stretch}
-.zx .roster-rail{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:thin;scrollbar-color:#c68665 #24201d;padding:2px 2px 14px;min-width:0}
-.zx .roster-rail .tile{flex:0 0 clamp(150px,17vw,220px);scroll-snap-align:start;border-radius:6px;align-self:start}
+.zx .roster-carousel{min-width:0;width:100%}
+.zx .roster-rail{display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:thin;scrollbar-color:#c68665 #24201d;padding:3px 3px 16px;min-width:0}
+.zx .roster-rail .tile{flex:0 0 clamp(180px,21vw,270px);scroll-snap-align:start;border-radius:6px;align-self:start}
 .zx .roster-rail .tile:hover{translate:0 -2px}
 .zx .roster-rail .tile[aria-pressed=true]{border-color:#ff986e;box-shadow:0 0 0 2px #ff986e52}
 .zx .roster-rail .portrait{aspect-ratio:4/5}
-.zx .roster-rail .label{padding:10px 12px}
+.zx .roster-rail .label{padding:12px 14px}
 .zx .roster-rail .label strong{font-size:20px;margin:0}
-.zx .roster-rail .label span{font-size:11px;margin-top:4px}
-.zx .roster-preview{background:#211d1b;border:1px solid #ffffff2e;border-radius:7px;overflow:hidden;min-width:0}
-.zx .roster-viewer{height:clamp(300px,34vw,460px);background:radial-gradient(circle at 50% 38%,#4d4845,#1a1918 73%)}
-.zx .roster-viewer .stage{height:100%;min-height:0}
-.zx .roster-preview-info{display:flex;align-items:end;justify-content:space-between;gap:10px;padding:15px}
-.zx .roster-preview-info span{font-size:11px;color:#ffb28b}
-.zx .roster-preview-info h3{font-size:31px;margin:4px 0}
-.zx .roster-preview-info p{margin:0;font-size:13px;color:#c6b9ac}
-.zx .roster-preview-info .launch{font-size:12px;padding:0 14px;height:42px}
-@media(max-width:900px){.zx .roster-layout{grid-template-columns:1fr}.zx .roster-viewer{height:430px}.zx .roster-rail .tile{flex-basis:170px}}
-@media(max-width:600px){.zx .roster-heading{align-items:start;flex-direction:column}.zx .roster-tools{width:100%;justify-content:space-between}.zx .roster-viewer{height:330px}.zx .roster-preview-info h3{font-size:26px}}
+.zx .roster-rail .label span{font-size:11px;margin-top:5px}
+.zx .roster-selection{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px;color:#f6d5c2;font-size:14px}
+.zx .roster-selection .launch{height:44px;font-size:13px}
+@media(max-width:700px){.zx .roster-heading{align-items:start;flex-direction:column}.zx .roster-tools{width:100%;justify-content:space-between}.zx .roster-rail .tile{flex-basis:170px}.zx .roster-selection{flex-wrap:wrap}}
