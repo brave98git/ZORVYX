@@ -151,6 +151,34 @@ npm run dev
 
 ---
 
+## Team sync commands
+
+Pull this commit once with `git pull --ff-only origin main` on a clean main
+branch, then reopen the repo in Codex. Skills live in `.agents/skills/`.
+Send the slash text as a chat request. If the client reserves slash commands,
+use the explicit skill name instead.
+
+| Chat request | Codex skill | Terminal from the repo root |
+| --- | --- | --- |
+| `/sync-main` | `$sync-main` | `npm run sync-main` |
+| `/sync-live-link` | `$sync-live-link` | `npm run sync-live-link` |
+
+**Sync main** switches to local main and fast-forwards it from origin/main.
+Commit or stash changes first. Feature branches stay intact. Divergent or
+unpublished main commits require manual reconciliation.
+
+**Sync live link** opens an interactive Codex CLI session from the terminal.
+In Codex chat, use the skill directly. Publishing requires the Sites plugin,
+write access to the existing [ZORVYX Site](https://project-zorvyx-2189.coymimosa16.chatgpt.site/)
+and a full clone of brave98git/ZORVYX. Push or merge changes into GitHub
+main first. The workflow publishes only that remote snapshot, tests the
+Worker, and verifies the source tree before deploying. It stops on unknown
+hosted changes. Never commit credentials.
+
+The Worker fetches character files from the public GitHub revision set by
+`ZORVYX_REVISION` at build time. Check `/api/health` for `assetRevision`.
+Local development serves files from disk.
+
 ## Scripts & Testing
 
 | Command | Purpose |

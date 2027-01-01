@@ -1,0 +1,3 @@
+interface:
+  display_name: "Sync Live Link"
+  short_description: "Publish ZORVYX main to the existing live Site"

@@ -7,6 +7,8 @@
     "packages/*"
   ],
   "scripts": {
+    "sync-main": "node scripts/sync.mjs main",
+    "sync-live-link": "codex \"Use the project skill .agents/skills/sync-live-link/SKILL.md to publish GitHub main to the existing ZORVYX site and verify it.\"",
     "build": "node scripts/build.mjs",
     "dev": "npm run build && node scripts/dev.mjs",
     "typecheck": "tsc --noEmit",

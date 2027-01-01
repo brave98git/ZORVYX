@@ -1,6 +1,9 @@
 import { build } from 'esbuild';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 
+const revision = process.env.ZORVYX_REVISION;
+if (revision && !/^[a-f0-9]{40}$/.test(revision)) throw Error('Invalid ZORVYX_REVISION');
+
 await mkdir('dist/server', { recursive: true });
 await mkdir('dist/.openai', { recursive: true });
 import postcss from 'postcss'
@@ -24,6 +27,7 @@ const goodfishRegular = await readFile('apps/client/assets/fonts/goodfish-rg.otf
 await writeFile('apps/worker/src/font-bundle.js', `export const goodfishBold = ${JSON.stringify(goodfishBold.toString('base64'))};\nexport const goodfishRegular = ${JSON.stringify(goodfishRegular.toString('base64'))};\n`);
 await build({
   entryPoints: ['apps/worker/src/index.ts'], bundle: true, minify: true,
+  define: { __releaseRevision: JSON.stringify(revision || 'ad653eb65b10f2b135712cdf1bb14e071e26a3fc') },
   format: 'esm', platform: 'browser', target: 'es2022',
   outfile: 'dist/server/index.js'
 });

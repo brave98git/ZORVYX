@@ -1,0 +1,3 @@
+interface:
+  display_name: "Sync Main"
+  short_description: "Fast-forward the local ZORVYX main branch"

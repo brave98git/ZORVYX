@@ -10,7 +10,8 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const error = (message: string, status = 400) => json({ error: message }, status);
 
 // Sites deploys only the Worker. Pin the large binaries to the reviewed GitHub tree.
-const assetRevision = 'ad653eb65b10f2b135712cdf1bb14e071e26a3fc';
+declare const __releaseRevision: string;
+const assetRevision = __releaseRevision;
 const hero = '(?:reid|kai|valerius|zane|elena|lyra|seraphina|chloe)';
 const characterPath = new RegExp('^/assets/(?:krothar[.]glb|heroes/' + hero + '[.]glb|portraits/' + hero + '[.]jpg)$');
 async function characterAsset(path: string) {
@@ -106,7 +107,7 @@ export default {
     if (request.method === 'GET' && url.pathname === '/game-preview.jpg') return new Response(Uint8Array.from(atob(preview), c => c.charCodeAt(0)), { headers: { 'content-type': 'image/jpeg', 'cache-control': 'no-store' } });
     if (request.method === 'GET' && url.pathname === '/fonts/goodfish-bd.otf') return new Response(Uint8Array.from(atob(goodfishBold), c => c.charCodeAt(0)), { headers: { 'content-type': 'font/otf', 'cache-control': 'public, max-age=31536000, immutable' } });
     if (request.method === 'GET' && url.pathname === '/fonts/goodfish-rg.otf') return new Response(Uint8Array.from(atob(goodfishRegular), c => c.charCodeAt(0)), { headers: { 'content-type': 'font/otf', 'cache-control': 'public, max-age=31536000, immutable' } });
-    if (request.method === 'GET' && url.pathname === '/api/health') return json({ ok: true, game: 'PROJECT ZORVYX', version: '1.0.0' });
+    if (request.method === 'GET' && url.pathname === '/api/health') return json({ ok: true, game: 'PROJECT ZORVYX', version: '1.0.0', assetRevision });
     if (request.method === 'GET' && characterPath.test(url.pathname)) return characterAsset(url.pathname);
     if (!url.pathname.startsWith('/api/')) return new Response('Not found', { status: 404 });
     if (!env.DB) return error('Database binding unavailable', 503);
