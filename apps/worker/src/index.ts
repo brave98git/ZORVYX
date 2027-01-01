@@ -1,11 +1,13 @@
+import {voiceRequest} from './voice'
+import {attachChat,notifyChat} from './chat.ts'
 import logo from '../../client/assets/zorvyx.svg';
 import client, {manorMap,developerClient} from './client-bundle.js';
 import preview from './preview-bundle.js';
 import { goodfishBold, goodfishRegular } from './font-bundle.js';
 import { act, advanceRunner, advance, createRoom, FACES, makePlayer, OUTFITS, publicState, SUIT_COLORS, type Face, type GameState, type Outfit, type SuitColor } from '../../../packages/game/src/index';
 
-type Db = { prepare(sql: string): { bind(...args: unknown[]): { first<T>(): Promise<T | null>; run(): Promise<{ meta?: { changes?: number } }> } } };
-type Env = { DB: Db; DEVELOPER_EMAILS?: string };
+export type Db = { prepare(sql: string): { bind(...args: unknown[]): { first<T>(): Promise<T | null>; run(): Promise<{ meta?: { changes?: number } }> } } };
+type Env = { DB: Db; DEVELOPER_EMAILS?: string; VOICE_ICE_SERVERS?: string };
 
 // Identity headers are supplied by Sites after sign-in. Room tokens confer no studio access.
 function canUseStudio(request: Request, env: Env) {
@@ -134,6 +136,27 @@ export default {
     if (!url.pathname.startsWith('/api/')) return new Response('Not found', { status: 404 });
     if (!env.DB) return error('Database binding unavailable', 503);
     try {
+      if(request.method==='POST'&&url.pathname==='/api/voice'){
+        const raw=await request.text()
+        if(raw.length>16384)return error('Voice request too large',413)
+        const data=JSON.parse(raw)
+        const {state}=await load(env.DB,codeOf(data.code))
+        const actor=state.players.find(p=>!p.bot&&p.token===tokenOf(request))
+        if(!actor)return error('Session expired',403)
+        return json(await voiceRequest(env.DB,state,actor.id,data,env.VOICE_ICE_SERVERS))
+      }
+      if(url.pathname==='/api/chat/socket' && request.headers.get('Upgrade')?.toLowerCase()==='websocket'){
+        if(request.headers.get('Origin')!==url.origin)return error('Invalid origin',403)
+        if(typeof WebSocketPair==='undefined')return error('Socket unavailable',426)
+        const [client,server]=Object.values(new WebSocketPair())
+        server.accept()
+        attachChat(server,(code,token,message)=>chatResponse(env.DB,code,token,message))
+        return new Response(null,{status:101,webSocket:client} as ResponseInit)
+      }
+      if(request.method==='POST'&&url.pathname==='/api/chat'){
+        const data=await body(request)
+        return await chatResponse(env.DB,codeOf(data.code),tokenOf(request),data)
+      }
       if (request.method === 'POST' && url.pathname === '/api/rooms') {
         const data = await body(request);
         const player = makePlayer(crypto.randomUUID(), crypto.randomUUID(), nameOf(data.name), Date.now(), false, faceOf(data.face), suitColorOf(data.suitColor), outfitOf(data.outfit),data.look);
@@ -204,3 +227,30 @@ export default {
     } catch (cause) { return error(cause instanceof Error ? cause.message : 'Request failed', 400); }
   }
 };
+
+
+declare const WebSocketPair: new()=>Record<number,WebSocket & {accept():void}>
+
+async function chatResponse(db:Db,room:string,token:string,data:Record<string,unknown>){
+  const code=codeOf(room)
+  const sending=data.text!==undefined
+  const text=typeof data.text==='string'?data.text.replace(/\s+/gu,' ').trim():''
+  const nonce=String(data.nonce??'')
+  if(sending&&(!text||text.length>200||!/^[-a-zA-Z0-9]{1,64}$/.test(nonce)))return error('Enter 1 to 200 characters')
+  for(let attempt=0;attempt<5;attempt++){
+    const {state,revision}=await load(db,code)
+    const player=state.players.find(p=>!p.bot&&p.token===token)
+    if(!player)return error('Session expired',403)
+    const lines=state.chat??=[]
+    if(sending&&!lines.some(l=>l.sender===player.id&&l.nonce===nonce)){
+      const now=Date.now()
+      if(lines.filter(l=>l.sender===player.id&&now-l.at<4000).length>=4)return error('Slow down and try again',429)
+      lines.push({seq:(lines.at(-1)?.seq??0)+1,sender:player.id,name:player.name,text,at:now,nonce})
+      state.chat=lines.slice(-40)
+      if(!await save(db,state,revision))continue
+      notifyChat(code,lines.at(-1)!.seq)
+    }
+    return json({lines:state.chat,nonce})
+  }
+  return error('Room busy, try again',409)
+}

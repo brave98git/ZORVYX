@@ -131,3 +131,26 @@ test('lost movement reply retries the same route without writing twice',async()=
   assert.equal((await send('late')).data.error,'Stale move')
   assert.equal(row.revision,rev+1)
 })
+
+test('chat checks membership, deduplicates retries and keeps messages out of movement snapshots',async()=>{
+ const host=(await request('/api/rooms','POST',{name:'Raven'})).data
+ const {code,token}=host
+ const other=(await request('/api/rooms/join','POST',{code,name:'Scout'})).data
+ const send=(text,nonce,who=token)=>request('/api/chat','POST',{code,text,nonce,name:'Fake'},who)
+ assert.equal((await send('hey','1','wrong')).status,403)
+ assert.equal((await send(' ','1')).status,400)
+ assert.equal((await send('x'.repeat(201),'1')).status,400)
+ const first=await send('hello','1')
+ assert.equal(first.data.lines[0].name,'Raven')
+ assert.equal((await send('hello','1')).data.lines.length,1)
+ const read=await request('/api/chat','POST',{code},other.token)
+ assert.equal(read.data.lines[0].text,'hello')
+ assert.ok(!JSON.stringify(read.data).includes(token))
+ const room=await request('/api/room?code='+code,'GET',undefined,token)
+ assert.equal(room.data.chatSeq,1)
+ assert.equal(room.data.chat,undefined)
+ for(let i=2;i<=4;i++)assert.equal((await send('hi',String(i))).status,200)
+ assert.equal((await send('hi','5')).status,429)
+ await request('/api/action','POST',{code,action:{kind:'leave'}},other.token)
+ assert.equal((await send('bye','6',other.token)).status,403)
+})

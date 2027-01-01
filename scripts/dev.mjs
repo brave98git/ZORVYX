@@ -1,3 +1,5 @@
+import {WebSocketServer} from 'ws'
+import {attachChat,notifyChat} from '../apps/worker/src/chat.ts'
 import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
@@ -74,7 +76,7 @@ const server = createServer(async (incoming, outgoing) => {
       headers: incoming.headers,
       body: ['GET', 'HEAD'].includes(incoming.method) ? undefined : Buffer.concat(chunks)
     });
-    const response = await worker.fetch(request, { DB });
+    const response = await worker.fetch(request, { DB, VOICE_ICE_SERVERS:process.env.VOICE_ICE_SERVERS });
     outgoing.writeHead(response.status, Object.fromEntries(response.headers));
     outgoing.end(Buffer.from(await response.arrayBuffer()));
   } catch (error) {
@@ -84,3 +86,21 @@ const server = createServer(async (incoming, outgoing) => {
   }
 });
 server.listen(port, '127.0.0.1', () => console.log(`PROJECT ZORVYX running at http://127.0.0.1:${port}`));
+
+const sockets=new WebSocketServer({noServer:true,maxPayload:2048})
+server.on('upgrade',(request,socket,head)=>{
+  if(request.url!=='/api/chat/socket'||request.headers.origin!=='http://'+request.headers.host){
+    socket.destroy()
+    return
+  }
+  sockets.handleUpgrade(request,socket,head,peer=>{
+    attachChat(peer,async(code,token,data)=>{
+      const response=await worker.fetch(new Request('http://localhost/api/chat',{
+        method:'POST',headers:{authorization:'Bearer '+token},body:JSON.stringify({...data,code})
+      }),{DB})
+      const result=await response.clone().json()
+      if(response.ok&&data.text)notifyChat(code,result.lines.at(-1).seq)
+      return response
+    })
+  })
+})

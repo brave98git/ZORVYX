@@ -1,3 +1,5 @@
+import {roomChat} from './chat'
+let chat:ReturnType<typeof roomChat>|undefined
 import {remoteStep,unpackMove,MoveTrail,correct,deliverMove,PredictionWindow,BotPreview,BeastMotion} from './movement'
 import {gait} from './rig'
 import {animateCharacterGlb,createCharacterGlbInstance,disposeCharacterGlbInstance} from './character-glb'
@@ -78,6 +80,11 @@ function acceptState(next:View){
  if(view&&next.revision<view.revision)return
  const me=next.players.find(p=>p.id===next.selfId)
  if(!me)return leave()
+ if(chat?.code!==code||chat.self!==next.selfId){
+  chat?.destroy()
+  chat=roomChat(code,token,next.selfId,()=>{keys.clear();if(view?.phase==='active')sendMove()})
+ }
+ void chat.sync(next.chatSeq)
  offset=next.serverTime-Date.now()
  confirmedPosition=next.phase==='active'?{x:me.x,z:me.z,floor:me.floor}:null
  if(!predictedPosition||!confirmedPosition||me.caught||me.ride||self()?.ride){
@@ -162,7 +169,7 @@ async function enter(mode:'create'|'join'){
     acceptState(data.state);
   }catch(error){toast((error as Error).message);}
 }
-function leave(){releaseMap();prediction=new PredictionWindow();trail.clear();rollback=[];reconcileOnNext=false;code='';token='';view=null;confirmedPosition=null;predictedPosition=null;mapOpen=false;moveQueued=false;paused=false;keys.clear();scene?.destroy();scene=null;sessionStorage.removeItem(roomKey);sessionStorage.removeItem(tokenKey);render();}
+function leave(){chat?.destroy();chat=undefined;releaseMap();prediction=new PredictionWindow();trail.clear();rollback=[];reconcileOnNext=false;code='';token='';view=null;confirmedPosition=null;predictedPosition=null;mapOpen=false;moveQueued=false;paused=false;keys.clear();scene?.destroy();scene=null;sessionStorage.removeItem(roomKey);sessionStorage.removeItem(tokenKey);render();}
 function exitGame(){
   const leavingCode=code,leavingToken=token;
   leave();
@@ -176,7 +183,7 @@ function renderHome(){
 }
 function renderLobby(){
   const state=view!;
-  app.innerHTML=`<div class="shell lobby-shell"><header class="site-header"><img class="room-logo" src="/zorvyx.svg" alt="ZORVYX"><span class="header-status"><i></i>Private room</span><button id="leave" class="text-button">Leave room</button></header><main class="lobby"><div class="lobby-head"><div class="lobby-intro"><h1>Grand Oakwood Manor</h1><p>Invite friends with the room code. One of you will hunt the rest.</p><div class="lobby-stat-row"><span><b>120</b> seconds</span><span><b>3</b> floors</span><span><b>1</b> beast</span></div></div><button id="copy" class="code-chip"><span>ROOM CODE</span><b>${escape(code)}</b><small>Copy code</small><i>⧉</i></button></div><div class="lobby-grid"><section class="panel player-panel"><div class="panel-heading"><div><span class="panel-kicker">Players</span><h2>Room lobby</h2></div><strong>${state.players.length} <small>/ 12</small></strong></div><div class="roster">${state.players.map(player=>`<div class="roster-row"><span class="avatar" data-hero="${OUTFITS.indexOf(player.outfit)}"></span><b class="roster-name" title="${escape(player.name)}">${escape(player.name)}</b><small>${player.bot?'BOT':player.id===state.host?'HOST':'PLAYER'}</small><i></i></div>`).join('')}</div><div class="panel-bottom"><p><span class="status-dot"></span>${state.players.length<5?(state.isHost?'Invite friends or add bots to reach 5':'Waiting for 5 players'):'Ready to start'}</p>${state.isHost?'<button id="add-bot" class="secondary">Add bot</button><button id="start" class="primary">Start hunt</button>':'<span>Waiting for the host…</span>'}</div></section><section class="panel brief-panel"><div class="panel-heading"><div><span class="panel-kicker">Ground floor</span><h2>Manor map</h2></div><strong>3 <small>FLOORS</small></strong></div>${chart(0)}<p>Run for two minutes. The beast wins by catching everyone. Press V to see the stairs.</p></section></div></main></div>`;
+  app.innerHTML=`<div class="shell lobby-shell"><header class="site-header"><img class="room-logo" src="/zorvyx.svg" alt="ZORVYX"><button id="leave" class="text-button">Leave room</button></header><main class="lobby"><div class="lobby-head"><div class="lobby-intro"><h1>Grand Oakwood Manor</h1><p>Invite friends with the room code. One of you will hunt the rest.</p><div class="lobby-stat-row"><span><b>120</b> seconds</span><span><b>3</b> floors</span><span><b>1</b> beast</span></div></div><button id="copy" class="code-chip"><span>ROOM CODE</span><b>${escape(code)}</b><small>Copy code</small><i>⧉</i></button></div><div class="lobby-grid"><section class="panel player-panel"><div class="panel-heading"><div><span class="panel-kicker">Players</span><h2>Room lobby</h2></div><strong>${state.players.length} <small>/ 12</small></strong></div><div class="roster">${state.players.map(player=>`<div class="roster-row"><span class="avatar" data-hero="${OUTFITS.indexOf(player.outfit)}"></span><b class="roster-name" title="${escape(player.name)}">${escape(player.name)}</b><small>${player.bot?'BOT':player.id===state.host?'HOST':'PLAYER'}</small><i></i></div>`).join('')}</div><div class="panel-bottom"><p><span class="status-dot"></span>${state.players.length<5?(state.isHost?'Invite friends or add bots to reach 5':'Waiting for 5 players'):'Ready to start'}</p>${state.isHost?'<button id="add-bot" class="secondary">Add bot</button><button id="start" class="primary">Start hunt</button>':'<span>Waiting for the host…</span>'}</div></section><section class="panel brief-panel"><div class="panel-heading"><div><span class="panel-kicker">Ground floor</span><h2>Manor map</h2></div><strong>3 <small>FLOORS</small></strong></div>${chart(0)}<p>Run for two minutes. The beast wins by catching everyone. Press V to see the stairs.</p></section></div></main></div>`;
   document.querySelectorAll<HTMLElement>('[data-hero]').forEach(el=>Object.assign(el.style,el.dataset.hero==='-1'?monsterPortrait:portrait(Number(el.dataset.hero))))
   document.querySelector('#leave')?.addEventListener('click',exitGame);document.querySelector('#copy')?.addEventListener('click',copyCode);
   document.querySelector('#add-bot')?.addEventListener('click',()=>action('add-bot'));document.querySelector('#start')?.addEventListener('click',()=>action('start'));
@@ -300,6 +307,7 @@ function render(){
   unmount?.();unmount=undefined
   lastPhase=phase;
   if(phase==='home')renderHome();else if(phase==='lobby')renderLobby();else if(phase==='ended')renderEnded();else renderGame();
+  chat?.place()
 }
 async function savePhoto(){
   const image=await scene?.capture();if(!image){toast('Could not take the photo.');return;}
