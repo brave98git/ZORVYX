@@ -1,3 +1,4 @@
+import logo from '../../client/assets/zorvyx.svg';
 import client, {manorMap,developerClient} from './client-bundle.js';
 import preview from './preview-bundle.js';
 import { goodfishBold, goodfishRegular } from './font-bundle.js';
@@ -108,6 +109,9 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const started=Date.now()
     const url = new URL(request.url);
+    if (request.method === 'GET' && url.pathname === '/zorvyx.svg') {
+      return new Response(logo, {headers:{'content-type':'image/svg+xml','cache-control':'public, max-age=3600'}})
+    }
     if (request.method === 'GET' && url.pathname === '/') return new Response(page, { headers: { 'content-type': 'text/html; charset=utf-8','cache-control':'no-store' } });
     if (['/developers','/developers/','/developers/app.js','/manor-map.js'].includes(url.pathname)) {
       const privateHeaders = {'cache-control':'private, no-store','x-robots-tag':'noindex'}

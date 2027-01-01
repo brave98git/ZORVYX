@@ -147,3 +147,104 @@
 }
 .lobby-shell .panel-bottom #start{background:#ff895c;color:#21130d}
 .lobby-shell .panel-bottom #add-bot{background:#312b26;color:white;border-color:#ffffff40}
+.zx .sigil img,.room-logo{display:block;width:171px;height:auto}
+.result-inner .room-logo{margin:0 auto 32px}
+@media(max-width:760px){.zx .sigil img,.room-logo{width:118px}}
+/* Reserve space for the action row before sizing the roster and floor plan. */
+.shell.lobby-shell{
+ --space:clamp(12px,2.5dvh,28px);
+ min-height:100dvh;overflow:visible;
+}
+.lobby-shell .site-header{height:clamp(54px,8dvh,78px);padding-inline:5%;flex:none}
+.lobby-shell .text-button{padding:9px 15px}
+.lobby-shell .lobby{
+ display:grid;grid-template-rows:auto minmax(0,1fr);
+ height:min(940px,calc(100dvh - clamp(54px,8dvh,78px)));
+ padding:var(--space) 0;gap:var(--space)
+}
+.lobby-shell .lobby-head{margin:0;flex-direction:row;align-items:center;gap:12px}
+.lobby-shell .lobby-intro h1{font-size:min(5vw,8dvh,76px);margin:0 0 8px}
+.lobby-shell .lobby-intro p{margin:0;line-height:1.45}
+.lobby-shell .lobby-stat-row{margin:10px 0 0;display:flex;gap:20px}
+.lobby-shell .lobby-stat-row span{padding:0;border:none}
+.lobby-shell .code-chip{padding:clamp(12px,2.3dvh,24px);width:clamp(205px,19vw,265px);min-height:0;gap:5px;flex:none}
+.lobby-shell .lobby-grid{gap:var(--space);grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);min-height:0}
+.lobby-shell .panel{padding:var(--space);gap:clamp(8px,1.5dvh,16px)}
+.lobby-shell .panel-heading{padding-bottom:clamp(8px,1.5dvh,16px);margin:0;flex:none}
+.lobby-shell .panel h2{font-size:clamp(24px,4dvh,38px);line-height:1.1}
+.lobby-shell .roster{
+ flex:1;min-height:0;padding:0;grid-template-columns:repeat(2,minmax(0,1fr));
+ grid-auto-rows:minmax(0,1fr);align-content:start;gap:0 18px
+}
+.lobby-shell .roster-row{min-width:0;min-height:0;max-height:76px;gap:8px;padding:3px 0}
+.lobby-shell .roster-row .avatar{height:100%;max-height:54px;width:auto;aspect-ratio:4/5}
+.lobby-shell .roster-row small,.lobby-shell .roster-row i{flex:none}
+.lobby-shell .panel-bottom{padding-top:12px;flex:none;gap:8px}
+.lobby-shell .panel-bottom p{flex:1;line-height:1.4}
+.lobby-shell .panel-bottom button{padding:11px 16px;white-space:nowrap}
+.lobby-shell .brief-panel svg{min-height:0;height:0;flex:1;max-height:none}
+.lobby-shell .brief-panel p{margin:0;line-height:1.5}
+@media(max-width:1050px),(max-height:650px){
+ .shell.lobby-shell{--space:12px}
+ .lobby-shell .lobby{width:95%}
+ .lobby-shell .site-header{padding-inline:2.5%}
+ .lobby-shell .roster{column-gap:10px}
+ .lobby-shell .roster-row{gap:5px}
+ .lobby-shell .roster-name{font-size:13px}
+ .lobby-shell .panel-bottom button{padding:10px;font-size:13px}
+ .lobby-shell .lobby-intro p{font-size:13px}
+ .lobby-shell .code-chip b{font-size:24px}
+}
+@media(max-width:760px) and (orientation:portrait){
+ .shell.lobby-shell{--space:clamp(6px,1.1dvh,12px)}
+ .lobby-shell .lobby{width:94%;grid-template-rows:auto 1fr}
+ .lobby-shell .lobby-head{display:grid;grid-template-columns:1fr;gap:var(--space)}
+ .lobby-shell .lobby-intro h1{font-size:min(8.5vw,4.6dvh);margin:0}
+ .lobby-shell .lobby-intro p,.lobby-shell .panel-kicker,.lobby-shell .roster-row i{display:none}
+ .lobby-shell .lobby-stat-row{margin-top:4px;gap:10px}
+ .lobby-shell .lobby-stat-row b{font-size:14px}
+ .lobby-shell .code-chip{width:100%;flex-direction:row;align-items:center;justify-content:space-between;padding:9px 12px}
+ .lobby-shell .code-chip b{font-size:20px}
+ .lobby-shell .code-chip i{display:none}
+ .lobby-shell .code-chip :is(span,small){font-size:10px;letter-spacing:.05em}
+ .lobby-shell .lobby-grid{grid-template-columns:1fr;grid-template-rows:1.35fr 1fr}
+ .lobby-shell .panel{gap:6px;padding:8px 10px}
+ .lobby-shell .panel-heading{padding:0;border:0}
+ .lobby-shell .panel h2{font-size:22px}
+ .lobby-shell .panel-heading strong{font-size:14px}
+ .lobby-shell .panel-bottom{padding-top:5px;flex-wrap:nowrap;align-items:center}
+ .lobby-shell .panel-bottom p{font-size:11px;flex:1.5;width:auto;margin:0}
+ .lobby-shell .panel-bottom button{padding:10px 6px}
+ .lobby-shell .roster-row small{font-size:9px}
+ .lobby-shell .brief-panel p{font-size:11px;line-height:1.3}
+ .lobby-shell .brief-panel svg{padding:2px}
+}
+@media(orientation:landscape) and (max-height:520px), (max-width:760px) and (orientation:landscape){
+ .shell.lobby-shell{--space:6px}
+ .lobby-shell .site-header{height:42px}
+ .lobby-shell .room-logo{width:114px}
+ .lobby-shell .text-button{padding:6px 10px}
+ .lobby-shell .lobby{height:calc(100dvh - 42px);width:96%}
+ .lobby-shell .lobby-head{gap:6px}
+ .lobby-shell .lobby-intro h1{font-size:min(4.4vw,30px);margin:0}
+ .lobby-shell .lobby-intro p,.lobby-shell .panel-kicker,.lobby-shell .roster-row i,.lobby-shell .code-chip i{display:none}
+ .lobby-shell .lobby-stat-row{margin:0;gap:8px}
+ .lobby-shell .lobby-stat-row span{font-size:9px}
+ .lobby-shell .lobby-stat-row b{font-size:12px}
+ .lobby-shell .code-chip{width:auto;flex-direction:row;align-items:center;padding:9px;gap:9px}
+ .lobby-shell .code-chip b{font-size:17px}
+ .lobby-shell .code-chip :is(span,small){font-size:9px;letter-spacing:0}
+ .lobby-shell .panel{gap:4px}
+ .lobby-shell .panel-heading{padding:0;border:none}
+ .lobby-shell .panel h2{font-size:21px}
+ .lobby-shell .panel-heading strong{font-size:14px}
+ .lobby-shell .panel-bottom{padding-top:4px;flex-wrap:nowrap}
+ .lobby-shell .panel-bottom p{font-size:10px;width:auto;margin:0}
+ .lobby-shell .panel-bottom button{padding:8px;font-size:12px;flex:none}
+ .lobby-shell .brief-panel p{font-size:10px;line-height:1.3}
+ .lobby-shell .brief-panel svg{padding:2px}
+ .lobby-shell .roster-row{padding:1px 0}
+ .lobby-shell .roster-name{font-size:12px}
+ .lobby-shell .roster-row small{font-size:9px}
+}
+.lobby-shell #locator{display:none}

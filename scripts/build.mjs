@@ -32,6 +32,7 @@ await writeFile('apps/worker/src/font-bundle.js', `export const goodfishBold = $
 await build({
   entryPoints: ['apps/worker/src/index.ts'], bundle: true, minify: true,
   define: { __releaseRevision: JSON.stringify(revision || 'ad653eb65b10f2b135712cdf1bb14e071e26a3fc') },
+  loader: { '.svg': 'text' },
   format: 'esm', platform: 'browser', target: 'es2022',
   outfile: 'dist/server/index.js'
 });

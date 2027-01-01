@@ -9,3 +9,4 @@ declare module '*.bin' {const bytes:Uint8Array; export default bytes}
 declare module '*.mp3' {const bytes:Uint8Array; export default bytes}
 
 declare const __DEVELOPER__: boolean
+declare module '*.svg' {const svg:string; export default svg}

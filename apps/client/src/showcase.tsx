@@ -18,7 +18,7 @@ function Icon({name='cube'}:{name?:string}){
  const paths:Record<string,string>={cube:'M12 2 2 7v10l10 5 10-5V7L12 2Zm0 10L2 7m10 5 10-5M12 12v10',play:'M6 3v18l15-9z',next:'M3 12h18m-7-7 7 7-7 7',down:'M12 3v18m-6-6 6 6 6-6',spin:'M3 12a9 9 0 1 1 3 7M3 5v7h7',save:'M12 2v13m-5-5 5 5 5-5M3 15v6h18v-6',close:'M5 5l14 14M19 5 5 19',menu:'M2 6h20M2 12h20M2 18h20'}
  return <svg width="19" height="19" viewBox="0 0 24 24" fill={name==='play'?'currentColor':'none'} stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round"><path d={paths[name]}/></svg>
 }
-function Logo(){return <a className="sigil" href="#top"><svg width="35" height="41" viewBox="0 0 40 46" fill="#ff6a1a"><path d="M2 6 35 3 13 34 36 30l-6 8-28 4L24 11 8 14zM1 0l10 4-5 1zm36 44-11-4 6-1zM7 16l6 3-5 7zm26 12-6-3 6-7z"/></svg>ZORVYX</a>}
+function Logo(){return <a className="sigil" href="#top"><img src="/zorvyx.svg" alt="ZORVYX"/></a>}
 export const lobbyTheme=fonts
 export const monsterPortrait={backgroundImage:'url('+art+')',backgroundSize:'340% auto',backgroundPosition:'74% 13%'}
 export const portrait=(i:number)=>({backgroundImage:'url(/assets/portraits/'+heroes[i].toLowerCase()+'.jpg)',backgroundSize:'cover',backgroundPosition:'50% 10%',backgroundRepeat:'no-repeat'})
