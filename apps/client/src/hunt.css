@@ -110,3 +110,40 @@
  #hud .model-open .floor-tabs button{font-size:10px;min-width:0}
  #hud .model-open .map-legend{gap:7px;font-size:10px}
 }
+
+/* Private room and match */
+.shell.lobby-shell,.result-screen{background:radial-gradient(ellipse at 80% 0%,#39271f,transparent 60%),#121110;color:#fff3df}
+.lobby-shell .site-header{background:#121110;border-color:#ffffff20}
+.lobby-shell :is(.brand b,.brand-mark,.text-button,.panel-heading strong,.code-chip i,.lobby-stat-row b),.result-inner .eyebrow{color:#ff9668}
+.lobby-shell .lobby{margin:0 auto;width:min(90%,1280px)}
+.lobby-shell .lobby-head{align-items:center}
+.lobby-shell .lobby-intro h1,.result-inner h1{font:700 clamp(42px,5vw,82px)/1 Goodfish;letter-spacing:-.035em;color:#fff1dc;overflow-wrap:anywhere}
+.lobby-shell .lobby-stat-row span,.lobby-shell .panel-heading strong small{color:#c6bcb3}
+.lobby-shell .code-chip{background:#ffe5ca;color:#251710;border:none;box-shadow:none;border-radius:5px}
+.lobby-shell .code-chip :is(b,small,span,i){color:#321d13}
+.lobby-shell .panel{background:#1d1b19;border-radius:6px;min-width:0;min-height:0}
+.lobby-shell .panel h2{font:700 34px Goodfish;margin:0}
+.lobby-shell .panel-kicker{color:#eca377;letter-spacing:.05em}
+.lobby-shell .roster{padding:0 0 20px;grid-template-columns:repeat(auto-fit,minmax(min(235px,100%),1fr))}
+.lobby-shell .roster-row{border:none;border-bottom:1px solid #ffffff1a;background:transparent;padding:8px 0;border-radius:0;min-height:64px}
+.lobby-shell .roster-row .avatar{border-radius:4px;width:48px;height:55px}
+.lobby-shell .roster-row i,.lobby-shell .header-status i{background:#b4cb99;box-shadow:none}
+.lobby-shell .primary,.result-inner .primary{background:#ff895c;color:#21130d;border:0;box-shadow:none;border-radius:4px;font:700 15px Jakarta}
+.lobby-shell .secondary{background:#312b26;color:white;border-radius:4px;font-size:15px}
+.lobby-shell .brief-panel svg{background:#121110;width:100%}
+.lobby-shell .panel-bottom p,.lobby-shell .brief-panel p,.result-inner p{color:#d1c7bd;font-family:Jakarta}
+#hud{--ember:#ff986e;--glass:linear-gradient(110deg,#211e1bf5,#121110ed);--muted:#d0c7bf}
+#hud :is(.oakbar,.oakfoot,.crew-hud,.hunt-status,.pause-card){border-radius:6px;border-color:#ffe5c833;box-shadow:0 6px 24px #0003}
+#hud .pause-card{background:#1c1917}
+#hud button:hover{background:#ff895c26}
+.result-inner .result-symbol{display:none}
+@media(max-width:800px){
+ .lobby-shell .lobby-head{flex-direction:column;align-items:stretch;gap:18px}
+ .lobby-shell .lobby{padding:18px 0}
+ .lobby-shell .code-chip{width:100%;padding:16px}
+ .lobby-shell .panel{padding:16px}
+ .lobby-shell .header-status{display:none}
+ .lobby-shell .lobby-stat-row{gap:12px;flex-wrap:wrap}
+}
+.lobby-shell .panel-bottom #start{background:#ff895c;color:#21130d}
+.lobby-shell .panel-bottom #add-bot{background:#312b26;color:white;border-color:#ffffff40}

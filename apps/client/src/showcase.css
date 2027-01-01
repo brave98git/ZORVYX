@@ -139,3 +139,52 @@ body:has(.zx dialog[open]){overflow:hidden}
 .zx .switches button{font-size:12px;padding:0 8px}.zx .blueprint .stage{min-height:0}.zx .arsenal img{height:124px}.zx .inner{padding:25px 17px}
 }
 @media(prefers-reduced-motion:reduce){html:has(.zx){scroll-behavior:auto}.zx *{animation:none!important;transition:none!important}}
+
+/* Manor edition */
+.zx{--fire:#ff895c;--rim:#f7e7ce29;background:#121110;color:#fff6e9}
+.zx header{background:#11100ff5}
+.zx nav{color:#ede3d8}
+.zx nav a{font-size:16px}
+.zx .cover:before{background:linear-gradient(90deg,#100d0bed,transparent 70%),linear-gradient(transparent 60%,#121110)}
+.zx .cover:after{background:none}
+.zx h1{background:none;-webkit-text-fill-color:currentColor;color:#fff4de;text-shadow:none;text-transform:none;font:700 clamp(76px,11vw,200px)/.96 Goodfish;letter-spacing:-.055em}
+.zx .title p{color:#f2e9dc;line-height:1.6;margin:24px 0 32px}
+.zx :is(h2,h3,.label strong){font-family:Goodfish,Georgia,serif;letter-spacing:-.025em}
+.zx h2{font-size:clamp(44px,5vw,86px)}
+.zx :is(.launch,.outline,.switches button){border-radius:4px;box-shadow:none}
+.zx .launch{border-color:transparent;background:#ff895c;color:#21130d}
+.zx .launch:hover{background:#ffad83;box-shadow:none}
+.zx :is(.outline,.switches button){background:#201e1cd9}
+.zx :is(.boss,.maprow,footer,.studio-panel,dialog,.boss-tools){background:#1c1a18}
+.zx :is(.tile,.viewport,.blueprint,.boss-tools,dialog){border-radius:6px;border-color:var(--rim)}
+.zx .tile{background:#262320}
+.zx .tile:hover{border-color:var(--fire);box-shadow:none}
+.zx :is(.viewport,.blueprint,.studio-stage){background:radial-gradient(ellipse at 50% 38%,#433a32,#151412 75%)}
+.zx dialog :is(input,select){background:#110f0e;color:#fff6ed}
+.zx dialog.play{width:min(94vw,850px)}
+.zx .play .inner{grid-template-columns:42% 58%;gap:0;padding:0}
+.zx .casting{position:relative;isolation:isolate;display:flex;align-items:end;padding:28px}
+.zx .casting-art{position:absolute;inset:0;z-index:-1}
+.zx .casting-art:after{content:'';position:absolute;inset:0;background:linear-gradient(transparent 45%,#100d0bfa)}
+.zx .casting strong{display:block;font:700 48px Goodfish;margin:0}
+.zx .casting span{color:#ffb58e}
+.zx .entry-form{display:grid;gap:16px;padding:42px 32px 32px;min-width:0}
+.zx .entry-form h3{font-size:38px}
+.zx .entry-form p{font:500 14px/1.5 Jakarta;color:#d0c6bc}
+.zx .casting-options{display:grid;grid-template-columns:repeat(8,1fr);gap:5px}
+.zx .casting-options button{aspect-ratio: .8;border-radius:3px;opacity:.68}
+.zx .casting-options button:is(:hover,[aria-pressed=true]){opacity:1;outline:2px solid var(--fire);outline-offset:1px}
+.zx .play .dismiss{z-index:2}
+.zx :focus-visible,.lobby-shell :focus-visible,#hud :focus-visible{outline:2px solid #ffb28a;outline-offset:3px}
+@media(max-width:700px){
+ .zx h1{font-size:21vw}
+ .zx .cover:before{background:linear-gradient(transparent 15%,#121110ba 52%,#121110)}
+ .zx .play .inner{grid-template-columns:100%}
+ .zx .casting{display:none}
+ .zx .entry-form{padding:34px 16px 18px;gap:12px}
+ .zx .entry-form h3{font-size:31px}
+ .zx .entry-form label{grid-template-columns:32% 68%}
+ .zx .title p{margin:16px 0 22px}
+}
+.zx .boss-tools .dimensions{display:flex;width:100%;justify-content:space-between;background:transparent;border:0}
+.zx .boss-tools .dimensions div{padding:0 5px}
