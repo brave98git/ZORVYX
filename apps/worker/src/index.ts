@@ -9,6 +9,24 @@ const headers = { 'content-type': 'application/json; charset=utf-8', 'cache-cont
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers });
 const error = (message: string, status = 400) => json({ error: message }, status);
 
+// Sites deploys only the Worker. Pin the large binaries to the reviewed GitHub tree.
+const assetRevision = 'ad653eb65b10f2b135712cdf1bb14e071e26a3fc';
+const hero = '(?:reid|kai|valerius|zane|elena|lyra|seraphina|chloe)';
+const characterPath = new RegExp('^/assets/(?:krothar[.]glb|heroes/' + hero + '[.]glb|portraits/' + hero + '[.]jpg)$');
+async function characterAsset(path: string) {
+  const src = 'https://raw.githubusercontent.com/brave98git/ZORVYX/' + assetRevision + '/apps/client' + path;
+  const type = path.endsWith('.jpg') ? 'image/jpeg' : 'model/gltf-binary';
+  try {
+    const upstream = await fetch(src, {redirect:'error'});
+    if (upstream.status === 200) return new Response(upstream.body, {headers:{
+      'content-type':type, 'cache-control':'public, max-age=3600', 'x-asset-revision':assetRevision
+    }});
+  } catch {
+    // Some hosts restrict outbound Worker requests. GitHub raw also supports browser CORS.
+  }
+  return Response.redirect(src, 302);
+}
+
 async function body(request: Request) {
   const size = Number(request.headers.get('content-length') ?? 0);
   if (size > 4096) throw new Error('Request too large');
@@ -89,6 +107,7 @@ export default {
     if (request.method === 'GET' && url.pathname === '/fonts/goodfish-bd.otf') return new Response(Uint8Array.from(atob(goodfishBold), c => c.charCodeAt(0)), { headers: { 'content-type': 'font/otf', 'cache-control': 'public, max-age=31536000, immutable' } });
     if (request.method === 'GET' && url.pathname === '/fonts/goodfish-rg.otf') return new Response(Uint8Array.from(atob(goodfishRegular), c => c.charCodeAt(0)), { headers: { 'content-type': 'font/otf', 'cache-control': 'public, max-age=31536000, immutable' } });
     if (request.method === 'GET' && url.pathname === '/api/health') return json({ ok: true, game: 'PROJECT ZORVYX', version: '1.0.0' });
+    if (request.method === 'GET' && characterPath.test(url.pathname)) return characterAsset(url.pathname);
     if (!url.pathname.startsWith('/api/')) return new Response('Not found', { status: 404 });
     if (!env.DB) return error('Database binding unavailable', 503);
     try {
