@@ -1,3 +1,4 @@
+import { playSound } from './audio'
 import {createRoot} from 'react-dom/client'
 import {useEffect,useRef,useState} from 'react'
 import {MotionConfig,motion,useReducedMotion} from 'framer-motion'
@@ -52,8 +53,9 @@ function Showcase({chart,enter,enterWorld,playerName,light,setLight}:Props){
   const cards=Array.from(rail.querySelectorAll<HTMLElement>('.tile'))
   const cardCenter=(card:HTMLElement)=>card.offsetLeft-first.offsetLeft+card.clientWidth/2-rail.clientWidth/2
   const nearest=()=>cards.reduce((best,card)=>Math.abs(cardCenter(card)-rail.scrollLeft)<Math.abs(cardCenter(best)-rail.scrollLeft)?card:best)
+  let lastCue=0
   let focused=-1
-  const markCenter=()=>{const centered=nearest();for(const card of cards){if(card===centered)card.dataset.centered='true';else delete card.dataset.centered}const index=Number(centered.dataset.hero);if(index!==focused){focused=index;pick(index)}}
+  const markCenter=()=>{const centered=nearest();for(const card of cards){if(card===centered)card.dataset.centered='true';else delete card.dataset.centered}const index=Number(centered.dataset.hero);if(index!==focused){if(focused>=0 && performance.now()-lastCue>85){playSound('click',.22);lastCue=performance.now()}focused=index;pick(index)}}
   rail.scrollLeft=cardCenter(second)
   markCenter()
   let target=rail.scrollLeft,frame=0
@@ -215,11 +217,11 @@ function Showcase({chart,enter,enterWorld,playerName,light,setLight}:Props){
   <div><strong>{heroes[selected]}</strong><span>{roles[selected]}</span></div>
  </div>
  <div className="entry-form">
- <h3>{selectedMap==='open-world'?'Aether Reach · Open World':'Enter the hunt'}</h3><p>{selectedMap==='open-world'?'Creative multiplayer (1–16 players). Build empires & cloak camps — AI Krothar hunts automatically.':'5 to 12 players, including any bots you add.'}</p>
+ <h3>{selectedMap==='open-world'?'Aether Reach · Open World':'Enter the hunt'}</h3><p>{selectedMap==='open-world'?'1–16 players · Build your empire and evade Krothar.':'5 to 12 players, including any bots you add.'}</p>
  <div className="casting-options">{heroes.map((hero,i)=><button key={hero} aria-label={hero} title={hero} aria-pressed={selected===i} style={{...portrait(i),backgroundSize:"210% auto",backgroundPosition:"50% 5%"}} onClick={()=>pick(i)}/>)}</div>
  <div className="room-map-choice"><strong>Choose your mode</strong><select id="map-choice" aria-label="Map" value={selectedMap} onChange={e=>setSelectedMap(e.target.value as 'manor'|'city'|'open-world')}><option value="open-world">Aether Reach (Open World · AI Krothar)</option><option value="manor">Grand Oakwood Manor</option><option value="city">City District</option></select><div className="room-map-options ow-map-grid3"><button className="ow-mode-card" aria-pressed={selectedMap==='open-world'} onClick={()=>setSelectedMap('open-world')}>Aether Reach<small>Creative open world · empires &amp; AI Krothar</small></button><button aria-pressed={selectedMap==='manor'} onClick={()=>setSelectedMap('manor')}>Grand Oakwood Manor<small>Classic 3-floor chase · lifts &amp; passages</small></button><button aria-pressed={selectedMap==='city'} onClick={()=>setSelectedMap('city')}>City District<small>Streets · market level · rooftops</small></button></div><a href="#manor" onClick={()=>open('')}>See map details</a></div>
  <label>Your name<input id="player-name" placeholder="Enter your name" maxLength={20} defaultValue={playerName}/></label>
- <label>Hero<select id="outfit" value={OUTFITS[selected]} onChange={e=>pick(e.target.selectedIndex)}>{heroes.map((v,i)=><option key={v} value={OUTFITS[i]}>{v}</option>)}</select></label>
+ <input type="hidden" id="outfit" value={OUTFITS[selected]}/>
  <input type="hidden" id="look" value={JSON.stringify(looks[selected])}/>
  {selectedMap==='open-world'?<>
   <div className="ow-entry-row">

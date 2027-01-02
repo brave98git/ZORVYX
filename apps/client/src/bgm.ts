@@ -5,8 +5,8 @@ export type BgmTrack = 'mystery' | 'aether' | 'chaos'
 
 export const BGM_TRACKS: Array<{ id: BgmTrack; label: string; desc: string }> = [
   { id: 'mystery', label: 'Oakwood', desc: 'Dark orchestral mystery' },
-  { id: 'aether', label: 'Aether', desc: 'Futuristic sci-fi pulse' },
-  { id: 'chaos', label: 'Chaos', desc: 'Heavy industrial Krothar mayhem' },
+  { id: 'aether', label: 'Lantern Walk', desc: 'Soft plucked strings and low strings' },
+  { id: 'chaos', label: 'Vesper Hall', desc: 'Distant bells and a slow viola drone' },
 ]
 
 // ── Track 1: Oakwood Mystery (Dm9 -> Bbmaj7 -> Fmaj7 -> C6/E) ───────────────
@@ -29,14 +29,6 @@ const AETHER_CHORDS = [
   { root: 43.65, pad: [130.81, 174.61, 220.0, 261.63, 329.63], arp: [261.63, 329.63, 349.23, 440.0, 523.25] },
   { root: 49.0, pad: [146.83, 196.0, 246.94, 329.63], arp: [246.94, 293.66, 392.0, 493.88, 587.33] },
   { root: 41.2, pad: [123.47, 164.81, 196.0, 246.94, 293.66], arp: [246.94, 293.66, 329.63, 392.0, 493.88] },
-]
-
-// ── Track 3: Krothar Chaos (D Phrygian Dominant + tritones!) ────────────────
-const CHAOS_BASS = [73.42, 73.42, 77.78, 73.42, 103.83, 73.42, 77.78, 92.5]
-const CHAOS_STABS = [
-  [146.83, 155.56, 207.65, 293.66], // D + Eb + Ab tritone!
-  [146.83, 185.0, 220.0, 311.13],   // D + F# + A + Eb!
-  [155.56, 207.65, 233.08, 311.13], // Eb + Ab + Bb + Eb!
 ]
 
 let mode: BgmMode = 'off'
@@ -125,11 +117,11 @@ function ensureUi() {
     minWidth: '210px',
     padding: '10px',
     borderRadius: '14px',
-    border: '1px solid rgba(112, 224, 255, 0.32)',
-    background: 'rgba(8, 17, 28, 0.92)',
+    border: '1px solid rgba(242, 161, 109, 0.32)',
+    background: 'rgba(29, 25, 22, 0.92)',
     backdropFilter: 'blur(14px)',
     boxShadow: '0 14px 36px rgba(0,0,0,0.5)',
-    color: '#eaf6ff',
+    color: '#fff2e5',
   })
 
   const title = document.createElement('div')
@@ -138,7 +130,7 @@ function ensureUi() {
     fontSize: '9px',
     fontWeight: '800',
     letterSpacing: '0.16em',
-    color: '#88dcf4',
+    color: '#ffae81',
     padding: '2px 4px',
   })
   pop.append(title)
@@ -155,12 +147,12 @@ function ensureUi() {
       padding: '8px 10px',
       borderRadius: '9px',
       border: '1px solid rgba(255,255,255,0.14)',
-      background: 'rgba(20, 36, 54, 0.72)',
-      color: '#eaf6ff',
+      background: 'rgba(44, 37, 32, 0.72)',
+      color: '#fff2e5',
       cursor: 'pointer',
       textAlign: 'left',
     })
-    row.innerHTML = `<strong style="font-size:12px">${t.label}</strong><small style="font-size:10px;color:#9fc6d8">${t.desc}</small>`
+    row.innerHTML = `<strong style="font-size:12px">${t.label}</strong><small style="font-size:10px;color:#cdb8a9">${t.desc}</small>`
     row.onclick = (e) => {
       e.stopPropagation()
       setBgmTrack(t.id)
@@ -177,7 +169,7 @@ function ensureUi() {
     borderRadius: '8px',
     border: '1px solid rgba(255,255,255,0.18)',
     background: 'rgba(255,255,255,0.06)',
-    color: '#dff4ff',
+    color: '#fae9dd',
     fontSize: '11px',
     fontWeight: '700',
     cursor: 'pointer',
@@ -199,10 +191,10 @@ function ensureUi() {
     gap: '7px',
     padding: '8px 14px',
     borderRadius: '999px',
-    border: '1px solid rgba(112, 224, 255, 0.38)',
-    background: 'rgba(9, 19, 32, 0.84)',
+    border: '1px solid rgba(242, 161, 109, 0.38)',
+    background: 'rgba(35, 29, 25, 0.84)',
     backdropFilter: 'blur(12px)',
-    color: '#eaf6ff',
+    color: '#fff2e5',
     font: '700 12px "Plus Jakarta Sans", system-ui, sans-serif',
     letterSpacing: '0.03em',
     cursor: 'pointer',
@@ -239,20 +231,23 @@ function updateUi() {
   popoverEl.style.display = menuOpen && show ? 'flex' : 'none'
   const active = bgmEnabled && soundEnabled()
   const meta = BGM_TRACKS.find((t) => t.id === track) ?? BGM_TRACKS[0]
+  toggleBtn.setAttribute('aria-expanded', String(menuOpen))
+  toggleBtn.setAttribute('aria-controls', 'zorvyx-bgm-pop')
   toggleBtn.textContent = active ? `♪ ${meta.label} ▾` : '♪ Music Off ▾'
   toggleBtn.style.borderColor =
-    active && track === 'chaos' ? 'rgba(255, 86, 102, 0.72)' : 'rgba(112, 224, 255, 0.38)'
+    active && track === 'chaos' ? 'rgba(242, 161, 109, 0.72)' : 'rgba(242, 161, 109, 0.38)'
   toggleBtn.style.opacity = active ? '1' : '0.72'
 
   popoverEl.querySelectorAll<HTMLButtonElement>('[data-bgm-track]').forEach((row) => {
     const sel = row.dataset.bgmTrack === track && active
+    row.setAttribute("aria-pressed", String(sel))
     const chaos = row.dataset.bgmTrack === 'chaos'
-    row.style.borderColor = sel ? (chaos ? '#ff5a6e' : '#38e8ff') : 'rgba(255,255,255,0.14)'
+    row.style.borderColor = sel ? (chaos ? '#ffa674' : '#ffa674') : 'rgba(255,255,255,0.14)'
     row.style.background = sel
       ? chaos
-        ? 'rgba(110, 20, 34, 0.85)'
-        : 'rgba(18, 68, 92, 0.85)'
-      : 'rgba(20, 36, 54, 0.72)'
+        ? 'rgba(82, 51, 34, 0.85)'
+        : 'rgba(82, 51, 34, 0.85)'
+      : 'rgba(44, 37, 32, 0.72)'
   })
   const muteBtn = popoverEl.querySelector<HTMLButtonElement>('#zorvyx-bgm-mute')
   if (muteBtn) muteBtn.textContent = active ? 'Mute Music' : 'Unmute Music'
@@ -421,48 +416,6 @@ function playKick(heavy = false) {
   osc.stop(now + 0.34)
 }
 
-function playChaosNoise(vol: number, highpass = 1200, dur = 0.08, pan = 0) {
-  if (!ctx || !master || !noiseBuf) return
-  const now = ctx.currentTime
-  const src = ctx.createBufferSource()
-  src.buffer = noiseBuf
-  const filt = ctx.createBiquadFilter()
-  filt.type = highpass > 800 ? 'highpass' : 'bandpass'
-  filt.frequency.value = highpass
-  const g = ctx.createGain()
-  g.gain.setValueAtTime(vol, now)
-  g.gain.exponentialRampToValueAtTime(0.0001, now + dur)
-  const sp = ctx.createStereoPanner()
-  sp.pan.value = pan
-  src.connect(filt).connect(g).connect(sp).connect(master)
-  src.start(now)
-  src.stop(now + dur + 0.02)
-}
-
-function playChaosStab(notes: number[], vol = 0.095) {
-  if (!ctx || !master || !delayIn) return
-  const now = ctx.currentTime
-  const filt = ctx.createBiquadFilter()
-  filt.type = 'lowpass'
-  filt.frequency.setValueAtTime(2400, now)
-  filt.frequency.exponentialRampToValueAtTime(340, now + 0.26)
-  const g = ctx.createGain()
-  g.gain.setValueAtTime(0.0001, now)
-  g.gain.linearRampToValueAtTime(vol, now + 0.01)
-  g.gain.exponentialRampToValueAtTime(0.0001, now + 0.29)
-  filt.connect(g).connect(master)
-  g.connect(delayIn)
-  for (const f of notes) {
-    const o = ctx.createOscillator()
-    o.type = 'sawtooth'
-    o.frequency.value = f
-    o.detune.value = (Math.random() - 0.5) * 28 // gritty unstable detune!
-    o.connect(filt)
-    o.start(now)
-    o.stop(now + 0.32)
-  }
-}
-
 function scheduleLoop() {
   if (stepTimer !== undefined) {
     window.clearTimeout(stepTimer)
@@ -472,18 +425,7 @@ function scheduleLoop() {
 
   const tick = () => {
     if (!ctx || mode === 'off') return
-    const bpm =
-      track === 'chaos'
-        ? mode === 'lobby'
-          ? 146
-          : 132
-        : track === 'aether'
-          ? mode === 'lobby'
-            ? 106
-            : 94
-          : mode === 'lobby'
-            ? 86
-            : 70
+    const bpm = track === 'mystery' ? (mode === 'lobby' ? 86 : 70) : track === 'aether' ? 76 : 56
     const stepMs = (60 / bpm / 2) * 1000 // eighth notes
 
     if (shouldPlay() && ctx.state === 'running') {
@@ -503,39 +445,19 @@ function scheduleLoop() {
         if (mode === 'lobby' && (local % 8 === 0 || local % 8 === 3)) playKick(false)
         stepIdx++
         if (stepIdx % chordSteps === 0) chordIdx = (chordIdx + 1) % MYSTERY_CHORDS.length
-      } else if (track === 'aether') {
-        const chordSteps = 16
-        const local = stepIdx % chordSteps
-        const chord = AETHER_CHORDS[chordIdx % AETHER_CHORDS.length]
-        if (local === 0) triggerPadChord(chord, (stepMs * chordSteps) / 1000, true)
-        const n = chord.arp[stepIdx % chord.arp.length]
-        playBellNote(n * (local % 4 === 3 ? 2 : 1), 0.072, 0.65, Math.sin(stepIdx * 1.1) * 0.65, 'triangle')
-        if (local % 4 === 0) playKick(false)
-        if (local % 2 === 1) playChaosNoise(0.032, 4200, 0.045, Math.cos(stepIdx) * 0.4)
-        stepIdx++
-        if (stepIdx % chordSteps === 0) chordIdx = (chordIdx + 1) % AETHER_CHORDS.length
       } else {
-        // ── CHAOS: aggressive Phrygian tritone stabs, heavy kicks & erratic industrial hits!
-        const barStep = stepIdx % 16
-        if ([0, 3, 6, 8, 11, 14].includes(barStep)) playKick(true)
-        if (barStep % 2 === 1 || Math.random() < 0.25) {
-          playChaosNoise(0.11, 2400 + Math.random() * 2800, 0.055 + Math.random() * 0.05, (Math.random() - 0.5) * 1.4)
+        const lantern = track === 'aether'
+        const chord = AETHER_CHORDS[chordIdx % AETHER_CHORDS.length]
+        const beat = stepIdx % 16
+        if (beat === 0) triggerPadChord(chord, stepMs * 16 / 1000, false)
+        if (lantern && [0, 3, 6, 10, 13].includes(beat)) {
+          playBellNote(chord.arp[(beat + chordIdx) % chord.arp.length] / 2, .08, .85, -.18, 'triangle')
         }
-        if (barStep === 4 || barStep === 12) playChaosNoise(0.22, 620, 0.14, 0)
-        // Driving gritty bassline
-        const bf = CHAOS_BASS[stepIdx % CHAOS_BASS.length]
-        playBellNote(bf, 0.16, 0.24, 0, 'sawtooth')
-        // Menacing tritone brass stabs
-        if ([0, 6, 10, 14].includes(barStep) || Math.random() < 0.18) {
-          const stab = CHAOS_STABS[chordIdx % CHAOS_STABS.length]
-          playChaosStab(stab, 0.088)
-        }
-        // Occasional eerie dissonant high shriek ping
-        if (barStep === 15 || (Math.random() < 0.1 && barStep % 3 === 0)) {
-          playBellNote(880 + Math.random() * 540, 0.06, 0.55, (Math.random() - 0.5) * 1.6, 'sawtooth')
+        if (!lantern && [2, 9, 12].includes(beat)) {
+          playBellNote(chord.pad[(beat + chordIdx) % chord.pad.length] * 2, .065, 2.8, .24)
         }
         stepIdx++
-        if (stepIdx % 16 === 0) chordIdx = (chordIdx + 1) % CHAOS_STABS.length
+        if (stepIdx % 16 === 0) chordIdx++
       }
     }
     stepTimer = window.setTimeout(tick, stepMs)

@@ -260,3 +260,22 @@ body:has(.zx dialog[open]){overflow:hidden}
 .zx .ow-shard-list button:hover{border-color:#38e8ff;background:#16344a}
 .zx .ow-shard-list button span{color:#9fd8ea;font-size:11px;font-family:"JetBrains Mono",monospace}
 @media(max-width:700px){.zx .ow-map-grid3,.zx .ow-entry-row{grid-template-columns:1fr}}
+.zx dialog.play{width:min(96vw,1160px);max-height:96dvh}
+.zx .play .inner{grid-template-columns:minmax(190px,.74fr) minmax(0,2fr)}
+.zx .play .entry-form{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px;padding:20px 24px;align-content:center}
+.zx .entry-form>:is(h3,p,.casting-options,.room-map-choice,.ow-shard-list){grid-column:1/-1}
+.zx .play .entry-form h3{padding-right:48px;font-size:clamp(22px,3vw,34px)}
+.zx .play .entry-form label{display:grid;grid-template-columns:minmax(0,1fr);gap:3px;font-size:12px}
+.zx .play .entry-form input,.zx .play .entry-form select{padding:7px 9px}
+.zx .play .casting-options button{height:clamp(34px,8vh,62px);aspect-ratio:auto;background-position:50% 10%!important}
+.zx .play .room-map-choice{gap:6px;padding:8px 0}
+.zx .play .room-map-choice>strong{margin:0;font:600 13px Jakarta}
+.zx .play .room-map-options{grid-template-columns:repeat(3,minmax(0,1fr))}
+.zx .play .room-map-options button{min-height:52px;padding:8px}
+.zx .play .ow-entry-row{min-width:0;gap:8px;grid-template-columns:1fr 1fr}
+.zx .play .entry-form>.launch,.zx .play .entry-form>.flex{height:42px;align-self:end}
+.zx .play .entry-form>.flex>*{min-width:0}
+.zx .play .entry-form>.flex button{white-space:nowrap}
+.zx .play .ow-shard-list{max-height:76px;overflow:auto}
+.zx .play .casting{min-height:0}
+@media(max-width:700px){.zx .play .inner{grid-template-columns:1fr}.zx .play .casting{display:none}.zx .play .entry-form{padding:16px;gap:8px}.zx .play .room-map-options small{display:none}.zx .play .ow-entry-row{grid-column:1/-1}.zx .play .entry-form:has(.ow-entry-row)>label{grid-column:1/-1}.zx .play .entry-form>.launch,.zx .play .entry-form>.flex{grid-column:1/-1}}
