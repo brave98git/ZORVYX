@@ -2,7 +2,7 @@ import {createRoot} from 'react-dom/client'
 import {useEffect,useRef,useState} from 'react'
 import {MotionConfig,motion,useReducedMotion} from 'framer-motion'
 import {Viewer,previews,download,type LightPreset,type ModelInfo} from './viewer'
-import {catalog,heroes,heights,roles,items,options} from './catalog'
+import {catalog,heroes,heights,roles,items} from './catalog'
 import {OUTFITS} from '../../../packages/game/src/index'
 import {plans,names,lifts,doors} from '../../../packages/game/src/manor'
 import art from '../assets/krothar.webp'
@@ -22,7 +22,7 @@ function Logo(){return <a className="sigil" href="#top"><img src="/zorvyx.svg" a
 export const lobbyTheme=fonts
 export const monsterPortrait={backgroundImage:'url('+art+')',backgroundSize:'340% auto',backgroundPosition:'74% 13%'}
 export const portrait=(i:number)=>({backgroundImage:'url(/assets/portraits/'+heroes[i].toLowerCase()+'.jpg)',backgroundSize:'cover',backgroundPosition:'50% 10%',backgroundRepeat:'no-repeat'})
-type Props={chart:(f:number)=>string,enter:(mode:'create'|'join')=>void,playerName:string,light:string,setLight:(v:'day'|'night')=>void}
+type Props={chart:(f:number)=>string,enter:(mode:'create'|'join')=>void,enterWorld?:(mode:'create'|'join',codeOverride?:string)=>void,playerName:string,light:string,setLight:(v:'day'|'night')=>void}
 function Manor({chart}:Pick<Props,'chart'>){
  const [map,setMap]=useState<'manor'|'city'>('manor')
  const [f,floor]=useState(0),[note,select]=useState('Select a marker to see the route.')
@@ -33,13 +33,15 @@ function Manor({chart}:Pick<Props,'chart'>){
  <div className="maprow"><div className="blueprint">{__DEVELOPER__&&f===3?<Viewer id={-1}/>:<><div dangerouslySetInnerHTML={{__html:chart(f)}}/>{spots.map((p,i)=><button key={i} title={p.desc} aria-label={p.desc} className="hotspot" style={{left:p.x/63*100+'%',top:p.z/42*100+'%',color:p.color}} onClick={()=>select(p.desc)}/>)}</>}</div>
  <div><h3>{['Ground floor','Upper suites','Attic & observatory','All three floors'][f]}</h3><p>{__DEVELOPER__&&f===3?'Drag to orbit the estate. Scroll to zoom.':note}</p>{['Lift','Breakable door','Stairs','Garden & terrace','Secret passage'].map((v,i)=><div className="legend" key={v}><i style={{background:['#38bdf8','#ff6a1a','#d4b55c','#43856d','#9463a1'][i]}}/>{v}</div>)}</div></div></>}</section>
 }
-function Showcase({chart,enter,playerName,light,setLight}:Props){
+function Showcase({chart,enter,enterWorld,playerName,light,setLight}:Props){
  const reduce=useReducedMotion()
- const [selectedMap,setSelectedMap]=useState<'manor'|'city'>('manor')
+ const [selectedMap,setSelectedMap]=useState<'manor'|'city'|'open-world'>('open-world')
+ const [publicWorlds,setPublicWorlds]=useState<{code:string;name:string;players:number;structures:number}[]>([])
  const [filter,setFilter]=useState(0),[selected,pick]=useState(0),[looks,setLooks]=useState(()=>heroes.map(()=>[0,0,0,0,0])),[modal,open]=useState(''),[id,change]=useState(0),[turn,spin]=useState(!reduce),[wire,mesh]=useState(false),[live,toggle]=useState(false),[images,ready]=useState<string[]>([]),[navigation,menu]=useState(false)
- const dialog=useRef<HTMLDialogElement>(null),arm=useRef<HTMLElement>(null)
+ const dialog=useRef<HTMLDialogElement>(null),arm=useRef<HTMLElement>(null),rosterRail=useRef<HTMLDivElement>(null)
  useEffect(()=>{if(!__DEVELOPER__)return;const io=new IntersectionObserver(([e])=>{if(e.isIntersecting){io.disconnect();try{ready(previews())}catch{}}},{rootMargin:'350px'});io.observe(arm.current!);return ()=>io.disconnect()},[])
  useEffect(()=>{if(modal)dialog.current?.showModal();else dialog.current?.close()},[modal])
+ useEffect(()=>{if(modal==='play'&&selectedMap==='open-world'){fetch('/api/world/list').then(r=>r.json()).then(d=>setPublicWorlds(Array.isArray(d.worlds)?d.worlds:[])).catch(()=>{})}},[modal,selectedMap])
  const inspect=(i:number)=>{change(i);open('viewer')}
  const [running,setRunning]=useState(0)
  const [grid,setGrid]=useState(true)
@@ -94,12 +96,12 @@ function Showcase({chart,enter,playerName,light,setLight}:Props){
  {!reduce&&Array.from({length:32},(_,i)=><i className="ember" key={i} style={{left:(i*37%100)+'%',animationDelay:-i*.63+'s',animationDuration:(6+i%7)+'s'}}/>)}
  {__DEVELOPER__&&live&&<div className="live"><Viewer id={0} rotate={turn}/></div>}
  <motion.div initial="off" animate="on" variants={{on:{transition:{staggerChildren:.1}}}} className="title">
- {[<h1>Krothar</h1>,<p>Escape the beast in Grand Oakwood Manor or City District. Choose your map when you create a room.</p>,<div className="flex flex-wrap gap-3"><button className="launch" onClick={()=>open('play')}><Icon name="play"/>Choose a map &amp; play</button><a href="#manor" className="outline">Explore both maps</a></div>].map((child,i)=><motion.div key={i} variants={{off:{y:reduce?0:12,opacity:0},on:{y:0,opacity:1,transition:{duration:.68,ease}}}}>{child}</motion.div>)}
+ {[<h1>Krothar</h1>,<p>Escape the beast in Grand Oakwood Manor, City District, or build stealth empires against AI Krothar in Aether Reach Open World.</p>,<div className="flex flex-wrap gap-3"><button className="launch ow-cta" onClick={()=>{setSelectedMap('open-world');open('play')}}><Icon name="play"/>Open World · Aether Reach</button><button className="outline" onClick={()=>{setSelectedMap('manor');open('play')}}>Classic Hunt</button><a href="#manor" className="outline">Explore maps</a></div>].map((child,i)=><motion.div key={i} variants={{off:{y:reduce?0:12,opacity:0},on:{y:0,opacity:1,transition:{duration:.68,ease}}}}>{child}</motion.div>)}
  </motion.div>
  <div className="base"><a href="#manor"><Icon name="down"/>Explore both maps</a>{__DEVELOPER__&&<button className="orbit" onClick={()=>toggle(!live)}><Icon name="spin"/>{live?'SHOW ART':'VIEW IN 3D'}</button>}</div>
  </div>
- <section id="roster"><div className="flex items-center justify-between flex-wrap gap-4"><h2>Survivors</h2><div className="switches">{['All','Male','Female'].map((v,i)=><button key={v} aria-pressed={i===filter} onClick={()=>setFilter(i)}>{v}</button>)}</div></div>
- <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">{heroes.map((v,i)=>filter&&filter!==(i<4?1:2)?null:<motion.button {...reveal(i%4)} className="tile" key={v} onClick={()=>{change(i+1);open('custom')}}><div className="portrait" style={portrait(i)}/><div className="label"><strong>{v}</strong><span>{roles[i]} · {heights[i]} cm</span><Icon name="next"/></div></motion.button>)}</div></section>
+ <section id="roster"><div className="roster-heading"><div><h2>Survivors</h2><p>Choose a survivor to see the 3D model. Scroll sideways to browse the full roster.</p></div><div className="roster-tools"><div className="switches">{['All','Male','Female'].map((v,i)=><button key={v} aria-pressed={i===filter} onClick={()=>setFilter(i)}>{v}</button>)}</div><div className="roster-arrows"><button aria-label="Scroll survivors left" onClick={()=>rosterRail.current?.scrollBy({left:-420,behavior:'smooth'})}>Left</button><button aria-label="Scroll survivors right" onClick={()=>rosterRail.current?.scrollBy({left:420,behavior:'smooth'})}>Right</button></div></div></div>
+ <div className="roster-layout"><div className="roster-rail" ref={rosterRail}>{heroes.map((v,i)=>filter&&filter!==(i<4?1:2)?null:<motion.button {...reveal(i%4)} className="tile" aria-pressed={selected===i} key={v} onClick={()=>pick(i)}><div className="portrait" style={portrait(i)}/><div className="label"><strong>{v}</strong><span>{roles[i]} · {heights[i]} cm</span></div></motion.button>)}</div><aside className="roster-preview"><div className="roster-viewer"><Viewer id={selected+1} look={looks[selected]} rotate={turn} lightPreset={lightPreset}/></div><div className="roster-preview-info"><div><span>3D survivor preview</span><h3>{heroes[selected]}</h3><p>{roles[selected]} · {heights[selected]} cm</p></div><button className="launch" onClick={()=>open('play')}>Play as {heroes[selected]}</button></div></aside></div></section>
  {__DEVELOPER__?<section id="krothar" className="boss"><div className="viewport"><Viewer id={0} rotate={turn} wire={wire} grid={grid} skeleton={skeleton} running={running} speed={speed} lightPreset={lightPreset} resetKey={resetKey} onInfo={setInfo}/><div className="stage-hint">Drag to orbit · Scroll to zoom</div></div><div className="boss-tools"><h2>Krothar</h2><p>Bone horns, interlocking armour and a trail of molten cracks.</p>{dims}{studioControls(true)}{save(0)}</div></section>:
  <section id="krothar" className="rules">
   <div><h2>How to play</h2><button className="launch" onClick={()=>open('play')}>Create or join a room</button></div>
@@ -127,19 +129,30 @@ function Showcase({chart,enter,playerName,light,setLight}:Props){
   <div><strong>{heroes[selected]}</strong><span>{roles[selected]}</span></div>
  </div>
  <div className="entry-form">
- <h3>Enter the hunt</h3><p>5 to 12 players, including any bots you add.</p>
+ <h3>{selectedMap==='open-world'?'Aether Reach · Open World':'Enter the hunt'}</h3><p>{selectedMap==='open-world'?'Creative multiplayer (1–16 players). Build empires & cloak camps — AI Krothar hunts automatically.':'5 to 12 players, including any bots you add.'}</p>
  <div className="casting-options">{heroes.map((hero,i)=><button key={hero} aria-label={hero} title={hero} aria-pressed={selected===i} style={{...portrait(i),backgroundSize:"210% auto",backgroundPosition:"50% 5%"}} onClick={()=>pick(i)}/>)}</div>
- <div className="room-map-choice"><strong>Choose your map</strong><select id="map-choice" aria-label="Map" value={selectedMap} onChange={e=>setSelectedMap(e.target.value as 'manor'|'city')}><option value="manor">Grand Oakwood Manor</option><option value="city">City District</option></select><div className="room-map-options"><button aria-pressed={selectedMap==='manor'} onClick={()=>setSelectedMap('manor')}>Grand Oakwood Manor<small>Three floors · stairs, lifts and secret passages</small></button><button aria-pressed={selectedMap==='city'} onClick={()=>setSelectedMap('city')}>City District<small>Station streets · market level · rooftops</small></button></div><a href="#manor" onClick={()=>open('')}>See map details</a></div><label>Your name<input id="player-name" placeholder="Enter your name" maxLength={20} defaultValue={playerName}/></label><label>Hero<select id="outfit" value={OUTFITS[selected]} onChange={e=>pick(e.target.selectedIndex)}>{heroes.map((v,i)=><option key={v} value={OUTFITS[i]}>{v}</option>)}</select></label><input type="hidden" id="look" value={JSON.stringify(looks[selected])}/><label>Lighting<select defaultValue={light} onChange={e=>setLight(e.target.value as 'day'|'night')}><option value="day">Day</option><option value="night">Night</option></select></label>
- <button className="launch" onClick={()=>enter('create')}>Create a room</button><div className="flex gap-3"><input id="room-code" placeholder="Room code" maxLength={6} aria-label="Room code"/><button className="outline" onClick={()=>enter('join')}>Join room</button></div></div></>:modal&&<>
- <small>CUSTOMISE HERO</small>
- <select aria-label="Choose a model" value={id} onChange={e=>change(+e.target.value)}>{catalog.map((v,i)=>(i>0&&i<9)?<option key={v} value={i}>{v}</option>:null)}</select>
- {__DEVELOPER__?<Viewer id={id} look={looks[id-1]} rotate={false} wire={false} grid={grid} lightPreset={lightPreset}/>:<div className="beta-portrait" style={portrait(id-1)}/>}
- {Object.entries(options).map(([k,values],i)=><label key={k}>{k}<select aria-label={k} value={looks[id-1][i]} onChange={e=>setLooks(looks.map((l,n)=>n===id-1?l.map((v,j)=>j===i?+e.target.value:v):l))}>{values.map((v,j)=><option value={j} key={v}>{v}</option>)}</select></label>)}<button className="launch" onClick={()=>{pick(id-1);open('play')}}>Play as {catalog[id]}</button>
- {save(id)}</>}
+ <div className="room-map-choice"><strong>Choose your mode</strong><select id="map-choice" aria-label="Map" value={selectedMap} onChange={e=>setSelectedMap(e.target.value as 'manor'|'city'|'open-world')}><option value="open-world">Aether Reach (Open World · AI Krothar)</option><option value="manor">Grand Oakwood Manor</option><option value="city">City District</option></select><div className="room-map-options ow-map-grid3"><button className="ow-mode-card" aria-pressed={selectedMap==='open-world'} onClick={()=>setSelectedMap('open-world')}>Aether Reach<small>Creative open world · empires &amp; AI Krothar</small></button><button aria-pressed={selectedMap==='manor'} onClick={()=>setSelectedMap('manor')}>Grand Oakwood Manor<small>Classic 3-floor chase · lifts &amp; passages</small></button><button aria-pressed={selectedMap==='city'} onClick={()=>setSelectedMap('city')}>City District<small>Streets · market level · rooftops</small></button></div><a href="#manor" onClick={()=>open('')}>See map details</a></div>
+ <label>Your name<input id="player-name" placeholder="Enter your name" maxLength={20} defaultValue={playerName}/></label>
+ <label>Hero<select id="outfit" value={OUTFITS[selected]} onChange={e=>pick(e.target.selectedIndex)}>{heroes.map((v,i)=><option key={v} value={OUTFITS[i]}>{v}</option>)}</select></label>
+ <input type="hidden" id="look" value={JSON.stringify(looks[selected])}/>
+ {selectedMap==='open-world'?<>
+  <div className="ow-entry-row">
+   <label>World name<input id="world-name" placeholder="Aether Reach" maxLength={28} defaultValue="Aether Reach"/></label>
+   <label>Empire color<select id="empire-color" defaultValue="cyan"><option value="cyan">Aether Cyan</option><option value="amber">Solar Amber</option><option value="emerald">Bio Emerald</option><option value="violet">Rift Violet</option><option value="crimson">Apex Crimson</option><option value="pearl">Nova Pearl</option></select></label>
+  </div>
+  <button className="launch ow-cta" onClick={()=>enterWorld?.('create')}>Launch Open World</button>
+  <div className="flex gap-3"><input id="room-code" placeholder="World code" maxLength={6} aria-label="World code"/><button className="outline" onClick={()=>enterWorld?.('join')}>Join world</button></div>
+  {publicWorlds.length>0&&<div className="ow-shard-list"><small>LIVE PUBLIC SHARDS</small>{publicWorlds.slice(0,4).map(w=><button key={w.code} onClick={()=>enterWorld?.('join',w.code)}><b>{w.name}</b><span>{w.players}/16 · {w.structures} pieces · {w.code}</span></button>)}</div>}
+ </>:<>
+  <label>Lighting<select defaultValue={light} onChange={e=>setLight(e.target.value as 'day'|'night')}><option value="day">Day</option><option value="night">Night</option></select></label>
+  <button className="launch" onClick={()=>enter('create')}>Create a room</button><div className="flex gap-3"><input id="room-code" placeholder="Room code" maxLength={6} aria-label="Room code"/><button className="outline" onClick={()=>enter('join')}>Join room</button></div>
+ </>}
+ </div></>:null}
  </div>}</dialog>
  </div></MotionConfig>
 }
 export function mount(el:HTMLElement,props:Props){
  const root=createRoot(el);root.render(<Showcase {...props}/>);return ()=>root.unmount()
 }
+
 

@@ -1,7 +1,8 @@
 import {voiceRequest} from './voice'
+import {handleWorldRequest} from './world-api'
 import {attachChat,notifyChat} from './chat.ts'
 import logo from '../../client/assets/zorvyx.svg';
-import client, {manorMap,developerClient} from './client-bundle.js';
+import client, {manorMap,openWorld,developerClient} from './client-bundle.js';
 import preview from './preview-bundle.js';
 import { goodfishBold, goodfishRegular } from './font-bundle.js';
 import { act, advanceRunner, advance, createRoom, FACES, makePlayer, OUTFITS, publicState, SUIT_COLORS, type Face, type GameState, type Outfit, type SuitColor } from '../../../packages/game/src/index';
@@ -128,6 +129,7 @@ export default {
         {headers:{...privateHeaders,'content-type':'text/html; charset=utf-8'}})
     }
     if (request.method === 'GET' && url.pathname === '/app.js') return new Response(client, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' } });
+    if (request.method === 'GET' && url.pathname === '/open-world.js') return new Response(openWorld, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' } });
     if (request.method === 'GET' && url.pathname === '/game-preview.jpg') return new Response(Uint8Array.from(atob(preview), c => c.charCodeAt(0)), { headers: { 'content-type': 'image/jpeg', 'cache-control': 'no-store' } });
     if (request.method === 'GET' && url.pathname === '/fonts/goodfish-bd.otf') return new Response(Uint8Array.from(atob(goodfishBold), c => c.charCodeAt(0)), { headers: { 'content-type': 'font/otf', 'cache-control': 'public, max-age=31536000, immutable' } });
     if (request.method === 'GET' && url.pathname === '/fonts/goodfish-rg.otf') return new Response(Uint8Array.from(atob(goodfishRegular), c => c.charCodeAt(0)), { headers: { 'content-type': 'font/otf', 'cache-control': 'public, max-age=31536000, immutable' } });
@@ -135,6 +137,7 @@ export default {
     if (request.method === 'GET' && characterPath.test(url.pathname)) return characterAsset(url.pathname);
     if (!url.pathname.startsWith('/api/')) return new Response('Not found', { status: 404 });
     if (!env.DB) return error('Database binding unavailable', 503);
+    if (url.pathname.startsWith('/api/world/')) return handleWorldRequest(request, url, env.DB);
     try {
       if(request.method==='POST'&&url.pathname==='/api/voice'){
         const raw=await request.text()

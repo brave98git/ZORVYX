@@ -16,6 +16,7 @@ import {mount,portrait,lobbyTheme,monsterPortrait} from './showcase'
 import css from './style.css';
 import huntCss from './hunt.css'
 import { setManorAudio, playSound, setSoundEnabled, soundEnabled } from './audio';
+import { setBgmMode } from './bgm';
 import {asset} from './catalog'
 
 const style=document.createElement('style');style.textContent=lobbyTheme+css+huntCss;document.head.append(style);
@@ -44,7 +45,7 @@ const suitHex:Record<SuitColor,number>={sunny:0xffc44d,pink:0xff70aa,mint:0x53e2
 function escape(value:unknown){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));}
 function faceBadge(face:Face){return `<span class="face-portrait face-${face}" role="img" aria-label="${faceLabel[face]} face"><i></i><i></i><b></b></span>`;}
 function self(){return view?.players.find(player=>player.id===view?.selfId);}
-function toast(message:string){document.querySelector('.toast')?.remove();const node=document.createElement('div');node.className='toast';node.textContent=message;document.body.append(node);setTimeout(()=>node.remove(),4000);}
+function toast(message:string){document.querySelector('.toast')?.remove();const node=document.createElement('div');node.className='toast';node.textContent=message;(document.querySelector('dialog[open]')??document.body).append(node);setTimeout(()=>node.remove(),4000);}
 function setLightMode(mode:'day'|'night'){lightMode=mode;localStorage.setItem('zorvyx-light',mode);scene?.setLighting(mode);document.querySelectorAll('[data-light]').forEach(node=>{const selected=(node as HTMLElement).dataset.light===mode;node.classList.toggle('selected',selected);node.setAttribute('aria-pressed',String(selected));});}
 function togglePause(){if(view?.phase!=='active')return;paused=!paused;keys.clear();if(paused){sendMove();mapOpen=false;}playSound('click');renderHud();}
 async function api(path:string,method='GET',payload?:unknown){
@@ -178,11 +179,58 @@ function exitGame(){
 }
 function copyCode(){navigator.clipboard?.writeText(code).then(()=>toast('Room code copied. Send it to your friends.')).catch(()=>toast(`Your room code is ${code}`));}
 let unmount:(()=>void)|undefined
+let unmountOpenWorld:(()=>void)|undefined
+let openWorldActive=false
+async function enterWorld(mode:'create'|'join',codeOverride?:string){
+  playSound('click');
+  const rawName=(document.querySelector<HTMLInputElement>('#player-name')?.value??'').trim();
+  const name=rawName||(playerName.trim().length>=2?playerName.trim():'Explorer');
+  const worldName=(document.querySelector<HTMLInputElement>('#world-name')?.value??'').trim()||'Aether Reach';
+  const worldCode=(codeOverride??document.querySelector<HTMLInputElement>('#room-code')?.value??'').trim().toUpperCase();
+  const outfit=document.querySelector<HTMLSelectElement>('#outfit')?.value??OUTFITS[0];
+  const look=JSON.parse(document.querySelector<HTMLInputElement>('#look')?.value??'[]');
+  const empireColor=document.querySelector<HTMLSelectElement>('#empire-color')?.value??'cyan';
+  if(name.length<2){toast('Please enter at least 2 letters for your name.');return;}
+  if(mode==='join'&&worldCode.length!==6){toast('Enter a 6-character world code.');return;}
+  try{
+    const res=await fetch(mode==='create'?'/api/world/create':'/api/world/join',{
+      method:'POST',headers:{'content-type':'application/json'},
+      body:JSON.stringify(mode==='create'?{name,worldName,outfit,look,empireColor}:{name,code:worldCode,outfit,look,empireColor})
+    });
+    const data=await res.json();
+    if(!res.ok)throw new Error(data.error??'Could not enter open world');
+    sessionStorage.setItem('zorvyx-name',name);
+    sessionStorage.setItem('zorvyx-world-code',data.code);
+    sessionStorage.setItem('zorvyx-world-token',data.token);
+    playerName=name;
+    unmount?.();unmount=undefined;
+    if(scene){scene.destroy();scene=null;}
+    setBgmMode('off');
+    openWorldActive=true;
+    app.innerHTML='<div style="position:fixed;inset:0;display:grid;place-items:center;background:#07111b;color:#9ef2ff;font:600 15px system-ui">Launching Aether Reach…</div>';
+    const url='/open-world.js';
+    const mod=await import(url);
+    unmountOpenWorld=mod.mountOpenWorld(app,{
+      code:data.code,token:data.token,state:data.state,revision:data.revision,
+      playRecorded:(kind:'beast'|'snarl'|'door',volume:number,pan:number,rate:number)=>playSound(kind,volume,pan,rate),
+      onExit:()=>{
+        unmountOpenWorld?.();unmountOpenWorld=undefined;
+        openWorldActive=false;
+        sessionStorage.removeItem('zorvyx-world-code');
+        sessionStorage.removeItem('zorvyx-world-token');
+        if(location.search.includes('world='))history.replaceState(null,'',location.pathname);
+        render();
+      }
+    });
+  }catch(error){openWorldActive=false;toast((error as Error).message);render();}
+}
 function renderHome(){
+ setBgmMode('home')
  app.replaceChildren()
- unmount=mount(app,{chart,enter,playerName,light:lightMode,setLight:setLightMode})
+ unmount=mount(app,{chart,enter,enterWorld,playerName,light:lightMode,setLight:setLightMode})
 }
 function renderLobby(){
+  setBgmMode('lobby');
   const state=view!;
   app.innerHTML=`<div class="shell lobby-shell"><header class="site-header"><img class="room-logo" src="/zorvyx.svg" alt="ZORVYX"><button id="leave" class="text-button">Leave room</button></header><main class="lobby"><div class="lobby-head"><div class="lobby-intro"><h1>${state.map==='city'?'City District':'Grand Oakwood Manor'}</h1><p>Invite friends with the room code. One of you will hunt the rest.</p><div class="lobby-stat-row"><span><b>120</b> seconds</span><span><b>3</b> levels</span><span><b>1</b> beast</span></div></div><button id="copy" class="code-chip"><span>ROOM CODE</span><b>${escape(code)}</b><small>Copy code</small><i>⧉</i></button></div><div class="lobby-grid"><section class="panel player-panel"><div class="panel-heading"><div><span class="panel-kicker">Players</span><h2>Room lobby</h2></div><strong>${state.players.length} <small>/ 12</small></strong></div><div class="roster">${state.players.map(player=>`<div class="roster-row"><span class="avatar" data-hero="${OUTFITS.indexOf(player.outfit)}"></span><b class="roster-name" title="${escape(player.name)}">${escape(player.name)}</b><small>${player.bot?'BOT':player.id===state.host?'HOST':'PLAYER'}</small><i></i></div>`).join('')}</div><div class="panel-bottom"><p><span class="status-dot"></span>${state.players.length<5?(state.isHost?'Invite friends or add bots to reach 5':'Waiting for 5 players'):'Ready to start'}</p>${state.isHost?'<button id="add-bot" class="secondary">Add bot</button><button id="start" class="primary">Start hunt</button>':'<span>Waiting for the host…</span>'}</div></section><section class="panel brief-panel"><div class="panel-heading"><div><span class="panel-kicker">Ground level</span><h2>${state.map==='city'?'City map':'Manor map'}</h2></div><strong>3 <small>FLOORS</small></strong></div>${state.map==='city'?cityChart(0):chart(0)}<p>Run for two minutes. The beast wins by catching everyone. Press V to see the stairs.</p></section></div></main></div>`;
   document.querySelectorAll<HTMLElement>('[data-hero]').forEach(el=>Object.assign(el.style,el.dataset.hero==='-1'?monsterPortrait:portrait(Number(el.dataset.hero))))
@@ -190,6 +238,7 @@ function renderLobby(){
   document.querySelector('#add-bot')?.addEventListener('click',()=>action('add-bot'));document.querySelector('#start')?.addEventListener('click',()=>action('start'));
 }
 function renderEnded(){
+  setBgmMode('home');
   app.innerHTML=`<div class="result-screen"><div class="result-inner"><img class="room-logo" src="/zorvyx.svg" alt="ZORVYX"><div class="eyebrow">ROUND OVER</div><div class="result-symbol">✦</div><h1>${escape(view?.winner)}</h1><p>Won the hunt at ${view?.map==='city'?'City District':'Grand Oakwood Manor'}.</p><button id="leave" class="primary">Back to home</button></div></div>`;
   document.querySelector('#leave')?.addEventListener('click',exitGame);
 }
@@ -305,6 +354,7 @@ function updateHud(p:Pos){
  if(dot){dot.setAttribute('visibility',mapped===p.floor?'visible':'hidden');dot.setAttribute('cx',String(p.x*10));dot.setAttribute('cy',String(p.z*10))}
 }
 function renderGame(){
+  setBgmMode('off');
   if(!scene){app.innerHTML='<div class="game-screen"><div id="scene"></div><div class="game-vignette"></div><div class="aim-dot" aria-hidden="true"></div><div class="game-hud" id="hud"></div></div>';scene=makeScene(document.querySelector<HTMLElement>('#scene')!);}
   scene.update(view!);renderHud();
 }
@@ -568,6 +618,10 @@ async function poll(){
  polling=true
  try {const pollingCode=code,pollingToken=token;try{const next=await api(`/api/room?code=${encodeURIComponent(code)}`) as View;if(code===pollingCode&&token===pollingToken)acceptState(next);}catch(error){if(code!==pollingCode||token!==pollingToken)return;const message=(error as Error).message;if(message.includes('old game')||message.includes('old map')||message.includes('Session')){leave();toast('Please make a new room for the mansion game.');}else if(!view)toast(message);}} finally { polling=false }
 }
-poll();setInterval(()=>{if(view?.phase!=='ended' && !(view?.phase==='active' && !reconcileOnNext && (performance.now()-lastMove<350 || (moveBusy&&performance.now()-lastMove<1200&&view.players.every(p=>p.bot||p.id===view!.selfId)))))void poll()},350);render();
+poll();setInterval(()=>{if(!openWorldActive && view?.phase!=='ended' && !(view?.phase==='active' && !reconcileOnNext && (performance.now()-lastMove<350 || (moveBusy&&performance.now()-lastMove<1200&&view.players.every(p=>p.bot||p.id===view!.selfId)))))void poll()},350);render();
+const worldParam=new URLSearchParams(location.search).get('world');
+if(worldParam&&/^[A-Za-z0-9]{6}$/.test(worldParam)&&!openWorldActive){
+  setTimeout(()=>void enterWorld('join',worldParam.toUpperCase()),150);
+}
 
 
