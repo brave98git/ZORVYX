@@ -229,3 +229,16 @@ body:has(.zx dialog[open]){overflow:hidden}
 .zx .roster-selection{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px;color:#f6d5c2;font-size:14px}
 .zx .roster-selection .launch{height:44px;font-size:13px}
 @media(max-width:700px){.zx .roster-heading{align-items:start;flex-direction:column}.zx .roster-tools{width:100%;justify-content:space-between}.zx .roster-rail .tile{flex-basis:170px}.zx .roster-selection{flex-wrap:wrap}}
+.zx .roster-carousel{position:relative}
+.zx .roster-carousel::before,.zx .roster-carousel::after{content:'';position:absolute;top:0;bottom:16px;width:32px;z-index:2;pointer-events:none;transition:opacity .2s}
+.zx .roster-carousel::before{left:0;background:linear-gradient(90deg,#11100f,transparent)}
+.zx .roster-carousel::after{right:0;background:linear-gradient(270deg,#11100f,transparent)}
+.zx .roster-carousel.at-start::before,.zx .roster-carousel.at-end::after{opacity:0}
+.zx .roster-rail{scrollbar-width:none;-ms-overflow-style:none;overscroll-behavior-inline:contain}
+.zx .roster-rail::-webkit-scrollbar{display:none}
+.zx .roster-arrows button{min-width:48px;transition:background .2s,border-color .2s,transform .2s}
+.zx .roster-arrows button:hover:enabled{background:#473025;border-color:#ff986e;transform:translateY(-2px)}
+.zx .roster-arrows button:disabled{opacity:.35;cursor:default}
+.zx .roster-rail .tile{transition:border-color .2s,box-shadow .2s,transform .2s}
+.zx .roster-rail .tile:focus-visible{outline:2px solid #ff986e;outline-offset:2px}
+@media(prefers-reduced-motion:reduce){.zx .roster-arrows button,.zx .roster-rail .tile{transition:none}}

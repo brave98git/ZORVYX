@@ -36,10 +36,30 @@ function Manor({chart}:Pick<Props,'chart'>){
 function Showcase({chart,enter,playerName,light,setLight}:Props){
  const reduce=useReducedMotion()
  const [selectedMap,setSelectedMap]=useState<'manor'|'city'>('manor')
+ const [railEdges,setRailEdges]=useState({left:true,right:false})
  const [filter,setFilter]=useState(0),[selected,pick]=useState(0),[looks,setLooks]=useState(()=>heroes.map(()=>[0,0,0,0,0])),[modal,open]=useState(''),[id,change]=useState(0),[turn,spin]=useState(!reduce),[wire,mesh]=useState(false),[live,toggle]=useState(false),[images,ready]=useState<string[]>([]),[navigation,menu]=useState(false)
  const dialog=useRef<HTMLDialogElement>(null),arm=useRef<HTMLElement>(null),rosterRail=useRef<HTMLDivElement>(null)
  useEffect(()=>{if(!__DEVELOPER__)return;const io=new IntersectionObserver(([e])=>{if(e.isIntersecting){io.disconnect();try{ready(previews())}catch{}}},{rootMargin:'350px'});io.observe(arm.current!);return ()=>io.disconnect()},[])
  useEffect(()=>{if(modal)dialog.current?.showModal();else dialog.current?.close()},[modal])
+ useEffect(()=>{
+  const rail=rosterRail.current
+  if(!rail)return
+  const update=()=>setRailEdges({left:rail.scrollLeft<3,right:rail.scrollLeft+rail.clientWidth>=rail.scrollWidth-3})
+  const wheel=(event:WheelEvent)=>{
+   if(event.ctrlKey||event.metaKey)return
+   const delta=Math.abs(event.deltaX)>Math.abs(event.deltaY)?event.deltaX:event.deltaY
+   const atStart=rail.scrollLeft<=1,atEnd=rail.scrollLeft+rail.clientWidth>=rail.scrollWidth-1
+   if((delta<0&&atStart)||(delta>0&&atEnd))return
+   event.preventDefault()
+   rail.scrollBy({left:delta,behavior:'auto'})
+  }
+  const resize=new ResizeObserver(update)
+  resize.observe(rail)
+  rail.addEventListener('scroll',update,{passive:true})
+  rail.addEventListener('wheel',wheel,{passive:false})
+  update()
+  return ()=>{resize.disconnect();rail.removeEventListener('scroll',update);rail.removeEventListener('wheel',wheel)}
+ },[filter])
  const inspect=(i:number)=>{change(i);open('viewer')}
  const [running,setRunning]=useState(0)
  const [grid,setGrid]=useState(true)
@@ -98,8 +118,8 @@ function Showcase({chart,enter,playerName,light,setLight}:Props){
  </motion.div>
  <div className="base"><a href="#manor"><Icon name="down"/>Explore both maps</a>{__DEVELOPER__&&<button className="orbit" onClick={()=>toggle(!live)}><Icon name="spin"/>{live?'SHOW ART':'VIEW IN 3D'}</button>}</div>
  </div>
- <section id="roster"><div className="roster-heading"><div><h2>Survivors</h2><p>Browse the survivors. Swipe or use the arrows to move through the roster.</p></div><div className="roster-tools"><div className="switches">{['All','Male','Female'].map((v,i)=><button key={v} aria-pressed={i===filter} onClick={()=>setFilter(i)}>{v}</button>)}</div><div className="roster-arrows"><button aria-label="Scroll survivors left" onClick={()=>rosterRail.current?.scrollBy({left:-420,behavior:'smooth'})}>Left</button><button aria-label="Scroll survivors right" onClick={()=>rosterRail.current?.scrollBy({left:420,behavior:'smooth'})}>Right</button></div></div></div>
- <div className="roster-carousel"><div className="roster-rail" ref={rosterRail}>{heroes.map((v,i)=>filter&&filter!==(i<4?1:2)?null:<motion.button {...reveal(i%4)} className="tile" aria-pressed={selected===i} key={v} onClick={()=>pick(i)}><div className="portrait" style={portrait(i)}/><div className="label"><strong>{v}</strong><span>{roles[i]} · {heights[i]} cm</span></div></motion.button>)}</div></div><div className="roster-selection"><span>{heroes[selected]} selected</span><button className="launch" onClick={()=>open('play')}>Play as {heroes[selected]}</button></div></section>
+ <section id="roster"><div className="roster-heading"><div><h2>Survivors</h2><p>Browse the survivors. Swipe or use the arrows to move through the roster.</p></div><div className="roster-tools"><div className="switches">{['All','Male','Female'].map((v,i)=><button key={v} aria-pressed={i===filter} onClick={()=>setFilter(i)}>{v}</button>)}</div><div className="roster-arrows"><button aria-label="Scroll survivors left" disabled={railEdges.left} onClick={()=>rosterRail.current?.scrollBy({left:-420,behavior:'smooth'})}>&larr;</button><button aria-label="Scroll survivors right" disabled={railEdges.right} onClick={()=>rosterRail.current?.scrollBy({left:420,behavior:'smooth'})}>&rarr;</button></div></div></div>
+ <div className={"roster-carousel "+(railEdges.left?"at-start ":"")+(railEdges.right?"at-end":"")}><div className="roster-rail" ref={rosterRail}>{heroes.map((v,i)=>filter&&filter!==(i<4?1:2)?null:<motion.button {...reveal(i%4)} className="tile" aria-pressed={selected===i} key={v} onClick={()=>pick(i)}><div className="portrait" style={portrait(i)}/><div className="label"><strong>{v}</strong><span>{roles[i]} · {heights[i]} cm</span></div></motion.button>)}</div></div><div className="roster-selection"><span>{heroes[selected]} selected</span><button className="launch" onClick={()=>open('play')}>Play as {heroes[selected]}</button></div></section>
  {__DEVELOPER__?<section id="krothar" className="boss"><div className="viewport"><Viewer id={0} rotate={turn} wire={wire} grid={grid} skeleton={skeleton} running={running} speed={speed} lightPreset={lightPreset} resetKey={resetKey} onInfo={setInfo}/><div className="stage-hint">Drag to orbit · Scroll to zoom</div></div><div className="boss-tools"><h2>Krothar</h2><p>Bone horns, interlocking armour and a trail of molten cracks.</p>{dims}{studioControls(true)}{save(0)}</div></section>:
  <section id="krothar" className="rules">
   <div><h2>How to play</h2><button className="launch" onClick={()=>open('play')}>Create or join a room</button></div>
