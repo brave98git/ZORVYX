@@ -45,18 +45,44 @@ function Showcase({chart,enter,playerName,light,setLight}:Props){
   const rail=rosterRail.current
   if(!rail)return
   const update=()=>setRailEdges({left:rail.scrollLeft<3,right:rail.scrollLeft+rail.clientWidth>=rail.scrollWidth-3})
+  let target=rail.scrollLeft,frame=0,settling=false
+  const clamp=(left:number)=>Math.max(0,Math.min(left,rail.scrollWidth-rail.clientWidth))
+  const animate=()=>{
+   const remaining=target-rail.scrollLeft
+   if(Math.abs(remaining)<.6){rail.scrollLeft=target;frame=0;if(settling){settling=false;rail.style.scrollSnapType=''};return}
+   rail.scrollLeft+=remaining*(reduce?.32:.18)
+   frame=requestAnimationFrame(animate)
+  }
+  const moveTo=(left:number)=>{
+   target=clamp(left)
+   rail.style.scrollSnapType='none'
+   if(!frame)frame=requestAnimationFrame(animate)
+  }
+  const nearestCard=()=>{
+   const cards=Array.from(rail.querySelectorAll<HTMLElement>('.tile'))
+   const first=cards[0]
+   if(!first)return rail.scrollLeft
+   return cards.reduce((best,card)=>Math.abs(card.offsetLeft-first.offsetLeft-target)<Math.abs(best.offsetLeft-first.offsetLeft-target)?card:best,first).offsetLeft-first.offsetLeft
+  }
+  let wheelTimer=0
   const wheel=(event:WheelEvent)=>{
    if(event.ctrlKey||event.metaKey)return
-   const delta=Math.abs(event.deltaX)>Math.abs(event.deltaY)?event.deltaX:event.deltaY
-   const atStart=rail.scrollLeft<=1,atEnd=rail.scrollLeft+rail.clientWidth>=rail.scrollWidth-1
+   const raw=Math.abs(event.deltaX)>Math.abs(event.deltaY)?event.deltaX:event.deltaY
+   const delta=raw*(event.deltaMode===1?16:event.deltaMode===2?rail.clientWidth:1)*.7
+   const atStart=target<=1,atEnd=target>=rail.scrollWidth-rail.clientWidth-1
    if((delta<0&&atStart)||(delta>0&&atEnd))return
    event.preventDefault()
-   rail.scrollBy({left:delta,behavior:'auto'})
+   moveTo(target+delta)
+   window.clearTimeout(wheelTimer)
+   wheelTimer=window.setTimeout(()=>{settling=true;moveTo(nearestCard())},130)
   }
   let drag: {id:number,startX:number,startLeft:number,moved:boolean}|null=null
   const pointerDown=(event:PointerEvent)=>{
    if(event.button!==2)return
    event.preventDefault()
+   window.clearTimeout(wheelTimer)
+   settling=false
+   target=rail.scrollLeft
    drag={id:event.pointerId,startX:event.clientX,startLeft:rail.scrollLeft,moved:false}
    rail.classList.add('dragging')
    rail.style.scrollSnapType='none'
@@ -66,7 +92,7 @@ function Showcase({chart,enter,playerName,light,setLight}:Props){
    if(!drag||event.pointerId!==drag.id)return
    const distance=event.clientX-drag.startX
    if(Math.abs(distance)>3)drag.moved=true
-   rail.scrollLeft=drag.startLeft-distance
+   moveTo(drag.startLeft-distance*.85)
   }
   const pointerEnd=(event:PointerEvent)=>{
    if(!drag||event.pointerId!==drag.id)return
@@ -74,13 +100,9 @@ function Showcase({chart,enter,playerName,light,setLight}:Props){
    drag=null
    if(rail.hasPointerCapture(event.pointerId))rail.releasePointerCapture(event.pointerId)
    rail.classList.remove('dragging')
-   rail.style.scrollSnapType=''
-   if(!moved)return
-   const cards=Array.from(rail.querySelectorAll<HTMLElement>('.tile'))
-   const first=cards[0]
-   const closest=cards.reduce((best,card)=>
-    Math.abs(card.offsetLeft-first.offsetLeft-rail.scrollLeft)<Math.abs(best.offsetLeft-first.offsetLeft-rail.scrollLeft)?card:best,first)
-   rail.scrollTo({left:closest.offsetLeft-first.offsetLeft,behavior:'smooth'})
+   if(!moved){if(!frame)rail.style.scrollSnapType='';return}
+   settling=true
+   moveTo(nearestCard())
   }
   const contextMenu=(event:MouseEvent)=>event.preventDefault()
   const resize=new ResizeObserver(update)
@@ -93,7 +115,7 @@ function Showcase({chart,enter,playerName,light,setLight}:Props){
   rail.addEventListener('pointercancel',pointerEnd)
   rail.addEventListener('contextmenu',contextMenu)
   update()
-  return ()=>{resize.disconnect();rail.removeEventListener('scroll',update);rail.removeEventListener('wheel',wheel);rail.removeEventListener('pointerdown',pointerDown);rail.removeEventListener('pointermove',pointerMove);rail.removeEventListener('pointerup',pointerEnd);rail.removeEventListener('pointercancel',pointerEnd);rail.removeEventListener('contextmenu',contextMenu)}
+  return ()=>{resize.disconnect();cancelAnimationFrame(frame);window.clearTimeout(wheelTimer);rail.style.scrollSnapType='';rail.removeEventListener('scroll',update);rail.removeEventListener('wheel',wheel);rail.removeEventListener('pointerdown',pointerDown);rail.removeEventListener('pointermove',pointerMove);rail.removeEventListener('pointerup',pointerEnd);rail.removeEventListener('pointercancel',pointerEnd);rail.removeEventListener('contextmenu',contextMenu)}
  },[filter])
  const inspect=(i:number)=>{change(i);open('viewer')}
  const [running,setRunning]=useState(0)
