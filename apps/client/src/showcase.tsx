@@ -47,16 +47,23 @@ function Showcase({chart,enter,playerName,light,setLight}:Props){
   const second=rail.querySelector<HTMLElement>('.tile[data-copy="1"]')
   if(!first||!second)return
   const cycle=second.offsetLeft-first.offsetLeft
-  rail.scrollLeft=cycle
+  const cards=Array.from(rail.querySelectorAll<HTMLElement>('.tile'))
+  const cardCenter=(card:HTMLElement)=>card.offsetLeft-first.offsetLeft+card.clientWidth/2-rail.clientWidth/2
+  const nearest=()=>cards.reduce((best,card)=>Math.abs(cardCenter(card)-rail.scrollLeft)<Math.abs(cardCenter(best)-rail.scrollLeft)?card:best)
+  let focused=-1
+  const markCenter=()=>{const centered=nearest();for(const card of cards){if(card===centered)card.dataset.centered='true';else delete card.dataset.centered}const index=Number(centered.dataset.hero);if(index!==focused){focused=index;pick(index)}}
+  rail.scrollLeft=cardCenter(second)
+  markCenter()
   let target=rail.scrollLeft,frame=0
   const clamp=(left:number)=>Math.max(0,Math.min(left,rail.scrollWidth-rail.clientWidth))
   const wrap=()=>{
    if(rail.scrollLeft<cycle*.5){rail.scrollLeft+=cycle;target+=cycle;if(drag)drag.startLeft+=cycle}
    else if(rail.scrollLeft>cycle*1.5){rail.scrollLeft-=cycle;target-=cycle;if(drag)drag.startLeft-=cycle}
+   markCenter()
   }
   const animate=()=>{
    const remaining=target-rail.scrollLeft
-   if(Math.abs(remaining)<.6){rail.scrollLeft=target;wrap();frame=0;return}
+   if(Math.abs(remaining)<1.5){rail.scrollLeft=target;wrap();frame=0;return}
    rail.scrollLeft+=remaining*(reduce?.32:.18)
    wrap()
    frame=requestAnimationFrame(animate)
@@ -66,11 +73,24 @@ function Showcase({chart,enter,playerName,light,setLight}:Props){
    rail.style.scrollSnapType='none'
    if(!frame)frame=requestAnimationFrame(animate)
   }
-  const step=(event:Event)=>moveTo(target+(event as CustomEvent<number>).detail)
+  const settle=()=>moveTo(cardCenter(cards.reduce((best,card)=>Math.abs(cardCenter(card)-target)<Math.abs(cardCenter(best)-target)?card:best)))
+  const step=(event:Event)=>{const direction=Math.sign((event as CustomEvent<number>).detail);moveTo(cardCenter(cards.reduce((best,card)=>Math.abs(cardCenter(card)-(target+direction*first.clientWidth))<Math.abs(cardCenter(best)-(target+direction*first.clientWidth))?card:best)))}
+  let wheelTimer=0
+  const wheel=(event:WheelEvent)=>{
+   if(event.ctrlKey||event.metaKey)return
+   const raw=Math.abs(event.deltaX)>Math.abs(event.deltaY)?event.deltaX:event.deltaY
+   if(!raw)return
+   event.preventDefault()
+   const amount=event.deltaMode===1?raw*32:event.deltaMode===2?raw*rail.clientWidth:raw
+   moveTo(target+Math.sign(amount)*(Math.abs(amount)>=80?Math.max(first.clientWidth*.65,Math.abs(amount)*1.3):Math.abs(amount)*1.3))
+   window.clearTimeout(wheelTimer)
+   wheelTimer=window.setTimeout(settle,160)
+  }
   let drag: {id:number,startX:number,startLeft:number,moved:boolean}|null=null
   const pointerDown=(event:PointerEvent)=>{
    if(event.button!==2)return
    event.preventDefault()
+   window.clearTimeout(wheelTimer)
    target=rail.scrollLeft
    drag={id:event.pointerId,startX:event.clientX,startLeft:rail.scrollLeft,moved:false}
    rail.classList.add('dragging')
@@ -89,18 +109,22 @@ function Showcase({chart,enter,playerName,light,setLight}:Props){
    drag=null
    if(rail.hasPointerCapture(event.pointerId))rail.releasePointerCapture(event.pointerId)
    rail.classList.remove('dragging')
+   if(moved)settle()
    if(!moved&& !frame)rail.style.scrollSnapType=''
   }
   const contextMenu=(event:MouseEvent)=>event.preventDefault()
+  const centerClick=(event:MouseEvent)=>{const card=(event.target as HTMLElement).closest<HTMLElement>('.tile');if(card)moveTo(cardCenter(card))}
   const nativeScroll=()=>{if(!frame&&!drag)wrap()}
   rail.addEventListener('scroll',nativeScroll,{passive:true})
   rail.addEventListener('roster-step',step)
+  rail.addEventListener('wheel',wheel,{passive:false})
+  rail.addEventListener('click',centerClick)
   rail.addEventListener('pointerdown',pointerDown)
   rail.addEventListener('pointermove',pointerMove)
   rail.addEventListener('pointerup',pointerEnd)
   rail.addEventListener('pointercancel',pointerEnd)
   rail.addEventListener('contextmenu',contextMenu)
-  return ()=>{cancelAnimationFrame(frame);rail.style.scrollSnapType='';rail.removeEventListener('scroll',nativeScroll);rail.removeEventListener('roster-step',step);rail.removeEventListener('pointerdown',pointerDown);rail.removeEventListener('pointermove',pointerMove);rail.removeEventListener('pointerup',pointerEnd);rail.removeEventListener('pointercancel',pointerEnd);rail.removeEventListener('contextmenu',contextMenu)}
+  return ()=>{cancelAnimationFrame(frame);window.clearTimeout(wheelTimer);rail.style.scrollSnapType='';rail.removeEventListener('scroll',nativeScroll);rail.removeEventListener('roster-step',step);rail.removeEventListener('wheel',wheel);rail.removeEventListener('click',centerClick);rail.removeEventListener('pointerdown',pointerDown);rail.removeEventListener('pointermove',pointerMove);rail.removeEventListener('pointerup',pointerEnd);rail.removeEventListener('pointercancel',pointerEnd);rail.removeEventListener('contextmenu',contextMenu)}
  },[filter])
  const inspect=(i:number)=>{change(i);open('viewer')}
  const [running,setRunning]=useState(0)
@@ -160,8 +184,8 @@ function Showcase({chart,enter,playerName,light,setLight}:Props){
  </motion.div>
  <div className="base"><a href="#manor"><Icon name="down"/>Explore both maps</a>{__DEVELOPER__&&<button className="orbit" onClick={()=>toggle(!live)}><Icon name="spin"/>{live?'SHOW ART':'VIEW IN 3D'}</button>}</div>
  </div>
- <section id="roster"><div className="roster-heading"><div><h2>Survivors</h2><p>Right-click and drag left or right to browse the endless roster.</p></div><div className="roster-tools"><div className="switches">{['All','Male','Female'].map((v,i)=><button key={v} aria-pressed={i===filter} onClick={()=>setFilter(i)}>{v}</button>)}</div><div className="roster-arrows"><button aria-label="Scroll survivors left" onClick={()=>rosterRail.current?.dispatchEvent(new CustomEvent('roster-step',{detail:-286}))}>&larr;</button><button aria-label="Scroll survivors right" onClick={()=>rosterRail.current?.dispatchEvent(new CustomEvent('roster-step',{detail:286}))}>&rarr;</button></div></div></div>
- <div className="roster-carousel"><div className="roster-rail" ref={rosterRail}>{[0,1,2].flatMap(copy=>heroes.map((v,i)=>filter&&filter!==(i<4?1:2)?null:<motion.button {...reveal(i%4)} className="tile" data-copy={copy} aria-pressed={selected===i} key={copy+'-'+v} onClick={()=>pick(i)}><div className="portrait" style={portrait(i)}/><div className="label"><strong>{v}</strong><span>{roles[i]} · {heights[i]} cm</span></div></motion.button>))}</div></div><div className="roster-selection"><span>{heroes[selected]} selected</span><button className="launch" onClick={()=>open('play')}>Play as {heroes[selected]}</button></div></section>
+ <section id="roster"><div className="roster-heading"><div><h2>Survivors</h2><p>Scroll to bring a survivor into focus. You can also right-click and drag.</p></div><div className="roster-tools"><div className="switches">{['All','Male','Female'].map((v,i)=><button key={v} aria-pressed={i===filter} onClick={()=>setFilter(i)}>{v}</button>)}</div><div className="roster-arrows"><button aria-label="Scroll survivors left" onClick={()=>rosterRail.current?.dispatchEvent(new CustomEvent('roster-step',{detail:-1}))}>&larr;</button><button aria-label="Scroll survivors right" onClick={()=>rosterRail.current?.dispatchEvent(new CustomEvent('roster-step',{detail:1}))}>&rarr;</button></div></div></div>
+ <div className="roster-carousel"><div className="roster-rail" ref={rosterRail}>{[0,1,2].flatMap(copy=>heroes.map((v,i)=>filter&&filter!==(i<4?1:2)?null:<motion.button {...reveal(i%4)} className="tile" data-copy={copy} data-hero={i} aria-pressed={selected===i} key={copy+'-'+v} onClick={()=>pick(i)}><div className="portrait" style={portrait(i)}/><div className="label"><strong>{v}</strong><span>{roles[i]} · {heights[i]} cm</span></div></motion.button>))}</div></div><div className="roster-selection"><span>{heroes[selected]} selected</span><button className="launch" onClick={()=>open('play')}>Play as {heroes[selected]}</button></div></section>
  {__DEVELOPER__?<section id="krothar" className="boss"><div className="viewport"><Viewer id={0} rotate={turn} wire={wire} grid={grid} skeleton={skeleton} running={running} speed={speed} lightPreset={lightPreset} resetKey={resetKey} onInfo={setInfo}/><div className="stage-hint">Drag to orbit · Scroll to zoom</div></div><div className="boss-tools"><h2>Krothar</h2><p>Bone horns, interlocking armour and a trail of molten cracks.</p>{dims}{studioControls(true)}{save(0)}</div></section>:
  <section id="krothar" className="rules">
   <div><h2>How to play</h2><button className="launch" onClick={()=>open('play')}>Create or join a room</button></div>
