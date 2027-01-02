@@ -117,3 +117,91 @@
 .lobby-shell .brief-panel p{font:400 13px/1.8 Jakarta;color:#94a3b8;margin:16px 0 0}
 .lobby-shell button:hover{filter:brightness(1.15)}
 @media(max-width:800px){.lobby-shell .lobby-grid{grid-template-columns:1fr}.lobby-shell .lobby-head{align-items:start}.lobby-shell .code-chip{width:100%}.lobby-shell .lobby{padding-top:28px}.lobby-shell .header-status{display:none}.lobby-shell .panel{padding:20px}.lobby-shell .panel-bottom{flex-wrap:wrap}}
+/* Shared dropdown sizing across room setup, lobby and developer controls. */
+select,
+body .zx dialog select,
+body .zx .play .entry-form select,
+body .zx .studio-panel select {
+  appearance: none;
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+  padding: 11px 44px 11px 14px;
+  border: 1px solid #665348;
+  border-radius: 8px;
+  background-color: #211c18;
+  background-image: linear-gradient(45deg, transparent 50%, #ffc29a 50%), linear-gradient(135deg, #ffc29a 50%, transparent 50%);
+  background-position: calc(100% - 20px) 50%, calc(100% - 15px) 50%;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+  color: #fff2e7;
+  font: 500 14px/1.4 Jakarta, system-ui, sans-serif;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  color-scheme: dark;
+  transition: border-color .16s, box-shadow .16s, background-color .16s;
+}
+select:hover,
+body .zx dialog select:hover {
+  border-color: #c68c68;
+  background-color: #2c231d;
+}
+select:focus-visible,
+body .zx dialog select:focus-visible {
+  outline: 2px solid #ffad7e;
+  outline-offset: 3px;
+  border-color: #ffad7e;
+  box-shadow: 0 0 0 4px #ffad7e19;
+}
+select:disabled { opacity: .5; cursor: default; }
+select option,
+body .zx dialog select option {
+  padding: 12px 14px;
+  background: #211c18;
+  color: #fff2e7;
+}
+body .zx .studio-panel select { margin-block: 6px 16px; }
+body .zx .play .entry-form label:has(select) { gap: 7px; }
+body .zx .play .ow-entry-row { align-items: end; }
+@supports (appearance: base-select) {
+  select:not(#map-choice),
+  select:not(#map-choice)::picker(select) {
+    appearance: base-select;
+  }
+  select:not(#map-choice) { background-image: none; padding-right: 14px; }
+  select:not(#map-choice)::picker-icon { color: #ffc29a; margin-left: 16px; }
+  select:not(#map-choice)::picker(select) {
+    padding: 6px;
+    margin-block: 6px;
+    border: 1px solid #80604b;
+    border-radius: 10px;
+    background: #211c18;
+    box-shadow: 0 16px 40px #0009;
+    max-height: min(320px, 50dvh);
+    overflow: auto;
+  }
+  select:not(#map-choice) option {
+    min-height: 42px;
+    padding: 10px 14px;
+    border-radius: 5px;
+    gap: 12px;
+    font: 500 14px/1.4 Jakarta, system-ui, sans-serif;
+  }
+  select:not(#map-choice) option:checked { background: #513522; color: #ffd2b3; }
+  select:not(#map-choice) option:hover,
+  select:not(#map-choice) option:focus { background: #3c2d23; }
+  select:not(#map-choice) option::checkmark { color: #ffad7e; }
+}
+@media (prefers-reduced-motion: reduce) { select { transition: none; } }
+@media (max-width: 700px) {
+  select, body .zx dialog select, body .zx .play .entry-form select { font-size: 16px; }
+}
+body .zx .room-map-choice > select#map-choice {
+  width: 1px;
+  min-height: 0;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+}
