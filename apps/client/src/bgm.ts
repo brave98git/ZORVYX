@@ -1,12 +1,14 @@
 import { soundEnabled } from './audio'
 
 export type BgmMode = 'off' | 'home' | 'lobby'
-export type BgmTrack = 'mystery' | 'aether' | 'chaos'
+export type BgmTrack = 'mystery' | 'aether' | 'chaos' | 'arcade' | 'mayhem'
 
 export const BGM_TRACKS: Array<{ id: BgmTrack; label: string; desc: string }> = [
   { id: 'mystery', label: 'Oakwood', desc: 'Dark orchestral mystery' },
-  { id: 'aether', label: 'Lantern Walk', desc: 'Soft plucked strings and low strings' },
-  { id: 'chaos', label: 'Vesper Hall', desc: 'Distant bells and a slow viola drone' },
+  { id: 'aether', label: 'Lantern Walk', desc: 'Dry pizzicato and skipping acoustic bass' },
+  { id: 'chaos', label: 'Vesper Hall', desc: 'Suspended metal chimes and deep resonance' },
+  { id: 'arcade', label: 'Goblin Arcade', desc: 'Bouncy chiptune, playful bleeps and bass' },
+  { id: 'mayhem', label: 'Krothar Mayhem', desc: 'Industrial drums, distorted bass and metal' },
 ]
 
 // ── Track 1: Oakwood Mystery (Dm9 -> Bbmaj7 -> Fmaj7 -> C6/E) ───────────────
@@ -23,17 +25,9 @@ const MYSTERY_MELODY: Array<number | null> = [
   392.0, null, 329.63, null, 293.66, null, null, null,
 ]
 
-// ── Track 2: Aether Sci-Fi Pulse (Am -> Fmaj7 -> G6 -> Em7) ─────────────────
-const AETHER_CHORDS = [
-  { root: 55.0, pad: [110.0, 164.81, 220.0, 261.63, 329.63], arp: [220.0, 261.63, 329.63, 440.0, 523.25, 659.25] },
-  { root: 43.65, pad: [130.81, 174.61, 220.0, 261.63, 329.63], arp: [261.63, 329.63, 349.23, 440.0, 523.25] },
-  { root: 49.0, pad: [146.83, 196.0, 246.94, 329.63], arp: [246.94, 293.66, 392.0, 493.88, 587.33] },
-  { root: 41.2, pad: [123.47, 164.81, 196.0, 246.94, 293.66], arp: [246.94, 293.66, 329.63, 392.0, 493.88] },
-]
-
 let mode: BgmMode = 'off'
 const savedTrack = localStorage.getItem('zorvyx-bgm-track') as BgmTrack | null
-let track: BgmTrack = savedTrack && ['mystery', 'aether', 'chaos'].includes(savedTrack) ? savedTrack : 'mystery'
+let track: BgmTrack = savedTrack && BGM_TRACKS.some(item => item.id === savedTrack) ? savedTrack : 'mystery'
 let ctx: AudioContext | null = null
 let master: GainNode | null = null
 let padFilter: BiquadFilterNode | null = null
@@ -45,6 +39,12 @@ let stepTimer: number | undefined
 let stepIdx = 0
 let chordIdx = 0
 let padNodes: OscillatorNode[] = []
+const activeVoices = new Set<AudioScheduledSourceNode>()
+
+function registerVoice(source: AudioScheduledSourceNode) {
+  activeVoices.add(source)
+  source.addEventListener('ended', () => activeVoices.delete(source), { once: true })
+}
 let menuOpen = false
 let dockEl: HTMLDivElement | null = null
 let toggleBtn: HTMLButtonElement | null = null
@@ -71,6 +71,10 @@ export function setBgmTrack(next: BgmTrack) {
   stepIdx = 0
   chordIdx = 0
   stopPad()
+  for (const source of activeVoices) {
+    try { source.stop() } catch { /* The voice already finished. */ }
+  }
+  activeVoices.clear()
   if (!bgmEnabled) {
     bgmEnabled = true
     localStorage.setItem('zorvyx-bgm', 'on')
@@ -114,7 +118,9 @@ function ensureUi() {
     display: 'none',
     flexDirection: 'column',
     gap: '6px',
-    minWidth: '210px',
+    width: 'min(280px, calc(100vw - 32px))',
+    maxHeight: 'min(520px, calc(100dvh - 90px))',
+    overflowY: 'auto',
     padding: '10px',
     borderRadius: '14px',
     border: '1px solid rgba(242, 161, 109, 0.32)',
@@ -391,6 +397,8 @@ function playBellNote(freq: number, vol: number, dur: number, pan = 0, type: Osc
   sp.pan.value = pan
   g.connect(sp).connect(master)
   g.connect(delayIn)
+  registerVoice(osc)
+  registerVoice(over)
   osc.start(now)
   over.start(now)
   osc.stop(now + dur + 0.05)
@@ -412,9 +420,52 @@ function playKick(heavy = false) {
   g.gain.linearRampToValueAtTime(heavy ? 0.42 : 0.26, now + 0.008)
   g.gain.exponentialRampToValueAtTime(0.0001, now + (heavy ? 0.22 : 0.32))
   osc.connect(filt).connect(g).connect(master)
+  registerVoice(osc)
   osc.start(now)
   osc.stop(now + 0.34)
 }
+
+function playVoice(frequency: number, duration: number, volume: number, type: OscillatorType, metallic = false) {
+  if (!ctx || !master) return
+  const now = ctx.currentTime
+  for (const partial of metallic ? [1, 2.76, 5.41] : [1]) {
+    const oscillator = ctx.createOscillator()
+    const gain = ctx.createGain()
+    oscillator.type = type
+    oscillator.frequency.value = frequency * partial
+    gain.gain.setValueAtTime(.0001, now)
+    gain.gain.linearRampToValueAtTime(volume / partial, now + .006)
+    gain.gain.exponentialRampToValueAtTime(.0001, now + duration)
+    oscillator.connect(gain).connect(master)
+    registerVoice(oscillator)
+    oscillator.start(now)
+    oscillator.stop(now + duration + .02)
+    oscillator.onended = () => { oscillator.disconnect(); gain.disconnect() }
+  }
+}
+
+function playPercussion(volume: number, frequency: number, duration: number) {
+  if (!ctx || !master || !noiseBuf) return
+  const source = ctx.createBufferSource()
+  const filter = ctx.createBiquadFilter()
+  const gain = ctx.createGain()
+  source.buffer = noiseBuf
+  filter.type = 'bandpass'
+  filter.frequency.value = frequency
+  gain.gain.setValueAtTime(volume, ctx.currentTime)
+  gain.gain.exponentialRampToValueAtTime(.0001, ctx.currentTime + duration)
+  source.connect(filter).connect(gain).connect(master)
+  registerVoice(source)
+  source.start()
+  source.stop(ctx.currentTime + duration)
+  source.onended = () => { source.disconnect(); filter.disconnect(); gain.disconnect() }
+}
+
+const TRACK_TEMPO: Record<BgmTrack, number> = { mystery: 70, aether: 104, chaos: 48, arcade: 132, mayhem: 148 }
+const LANTERN_NOTES = [196, 246.94, 293.66, 392, 329.63, 293.66, 246.94, 220]
+const ARCADE_NOTES = [523.25, 659.25, 783.99, 1046.5, 880, 659.25, 587.33, 783.99]
+const VESPER_NOTES = [207.65, 311.13, 466.16, 277.18]
+const MAYHEM_NOTES = [55, 55, 58.27, 55, 82.41, 65.41, 58.27, 51.91]
 
 function scheduleLoop() {
   if (stepTimer !== undefined) {
@@ -425,7 +476,7 @@ function scheduleLoop() {
 
   const tick = () => {
     if (!ctx || mode === 'off') return
-    const bpm = track === 'mystery' ? (mode === 'lobby' ? 86 : 70) : track === 'aether' ? 76 : 56
+    const bpm = track === 'mystery' && mode === 'lobby' ? 86 : TRACK_TEMPO[track]
     const stepMs = (60 / bpm / 2) * 1000 // eighth notes
 
     if (shouldPlay() && ctx.state === 'running') {
@@ -446,15 +497,27 @@ function scheduleLoop() {
         stepIdx++
         if (stepIdx % chordSteps === 0) chordIdx = (chordIdx + 1) % MYSTERY_CHORDS.length
       } else {
-        const lantern = track === 'aether'
-        const chord = AETHER_CHORDS[chordIdx % AETHER_CHORDS.length]
         const beat = stepIdx % 16
-        if (beat === 0) triggerPadChord(chord, stepMs * 16 / 1000, false)
-        if (lantern && [0, 3, 6, 10, 13].includes(beat)) {
-          playBellNote(chord.arp[(beat + chordIdx) % chord.arp.length] / 2, .08, .85, -.18, 'triangle')
-        }
-        if (!lantern && [2, 9, 12].includes(beat)) {
-          playBellNote(chord.pad[(beat + chordIdx) % chord.pad.length] * 2, .065, 2.8, .24)
+        if (track === 'aether') {
+          const note = LANTERN_NOTES[(stepIdx + chordIdx * 2) % 8]
+          if (beat % 2 === 0 || beat === 7 || beat === 13) playVoice(note, .32, .15, 'triangle')
+          if (beat % 4 === 0) playVoice(beat < 8 ? 98 : 110, .22, .18, 'sine')
+          if (beat % 4 === 2) playPercussion(.065, 1700, .045)
+        } else if (track === 'chaos') {
+          if ([0, 5, 11].includes(beat)) playVoice(VESPER_NOTES[(chordIdx + beat) % 4], 3.7, .1, 'sine', true)
+          if (beat === 8) playVoice(46.25, 3, .13, 'sine')
+        } else if (track === 'arcade') {
+          const note = ARCADE_NOTES[(stepIdx + chordIdx) % 8]
+          if (beat !== 3 && beat !== 11) playVoice(note, .095, .065, 'square')
+          if (beat % 2 === 0) playVoice(beat < 8 ? 130.81 : 174.61, .12, .12, 'triangle')
+          if (beat % 4 === 0) playKick()
+          if (beat % 4 === 2) playPercussion(.12, 3300, .065)
+        } else if (track === 'mayhem') {
+          if ([0, 3, 6, 8, 10, 14].includes(beat)) playKick(true)
+          if (beat % 2 === 1) playPercussion(.13, 4800, .035)
+          if (beat === 4 || beat === 12) playPercussion(.32, 950, .12)
+          playVoice(MAYHEM_NOTES[stepIdx % 8], .13, .11, 'sawtooth')
+          if ([2, 7, 15].includes(beat)) playVoice(185, .24, .06, 'triangle', true)
         }
         stepIdx++
         if (stepIdx % 16 === 0) chordIdx++
