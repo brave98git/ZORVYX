@@ -242,3 +242,6 @@ body:has(.zx dialog[open]){overflow:hidden}
 .zx .roster-rail .tile{transition:border-color .2s,box-shadow .2s,transform .2s}
 .zx .roster-rail .tile:focus-visible{outline:2px solid #ff986e;outline-offset:2px}
 @media(prefers-reduced-motion:reduce){.zx .roster-arrows button,.zx .roster-rail .tile{transition:none}}
+.zx .roster-rail{cursor:grab}
+.zx .roster-rail.dragging{cursor:grabbing;scroll-snap-type:none;user-select:none}
+.zx .roster-rail.dragging .tile{pointer-events:none}

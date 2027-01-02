@@ -53,12 +53,47 @@ function Showcase({chart,enter,playerName,light,setLight}:Props){
    event.preventDefault()
    rail.scrollBy({left:delta,behavior:'auto'})
   }
+  let drag: {id:number,startX:number,startLeft:number,moved:boolean}|null=null
+  const pointerDown=(event:PointerEvent)=>{
+   if(event.button!==2)return
+   event.preventDefault()
+   drag={id:event.pointerId,startX:event.clientX,startLeft:rail.scrollLeft,moved:false}
+   rail.classList.add('dragging')
+   rail.style.scrollSnapType='none'
+   rail.setPointerCapture(event.pointerId)
+  }
+  const pointerMove=(event:PointerEvent)=>{
+   if(!drag||event.pointerId!==drag.id)return
+   const distance=event.clientX-drag.startX
+   if(Math.abs(distance)>3)drag.moved=true
+   rail.scrollLeft=drag.startLeft-distance
+  }
+  const pointerEnd=(event:PointerEvent)=>{
+   if(!drag||event.pointerId!==drag.id)return
+   const moved=drag.moved
+   drag=null
+   if(rail.hasPointerCapture(event.pointerId))rail.releasePointerCapture(event.pointerId)
+   rail.classList.remove('dragging')
+   rail.style.scrollSnapType=''
+   if(!moved)return
+   const cards=Array.from(rail.querySelectorAll<HTMLElement>('.tile'))
+   const first=cards[0]
+   const closest=cards.reduce((best,card)=>
+    Math.abs(card.offsetLeft-first.offsetLeft-rail.scrollLeft)<Math.abs(best.offsetLeft-first.offsetLeft-rail.scrollLeft)?card:best,first)
+   rail.scrollTo({left:closest.offsetLeft-first.offsetLeft,behavior:'smooth'})
+  }
+  const contextMenu=(event:MouseEvent)=>event.preventDefault()
   const resize=new ResizeObserver(update)
   resize.observe(rail)
   rail.addEventListener('scroll',update,{passive:true})
   rail.addEventListener('wheel',wheel,{passive:false})
+  rail.addEventListener('pointerdown',pointerDown)
+  rail.addEventListener('pointermove',pointerMove)
+  rail.addEventListener('pointerup',pointerEnd)
+  rail.addEventListener('pointercancel',pointerEnd)
+  rail.addEventListener('contextmenu',contextMenu)
   update()
-  return ()=>{resize.disconnect();rail.removeEventListener('scroll',update);rail.removeEventListener('wheel',wheel)}
+  return ()=>{resize.disconnect();rail.removeEventListener('scroll',update);rail.removeEventListener('wheel',wheel);rail.removeEventListener('pointerdown',pointerDown);rail.removeEventListener('pointermove',pointerMove);rail.removeEventListener('pointerup',pointerEnd);rail.removeEventListener('pointercancel',pointerEnd);rail.removeEventListener('contextmenu',contextMenu)}
  },[filter])
  const inspect=(i:number)=>{change(i);open('viewer')}
  const [running,setRunning]=useState(0)
@@ -118,7 +153,7 @@ function Showcase({chart,enter,playerName,light,setLight}:Props){
  </motion.div>
  <div className="base"><a href="#manor"><Icon name="down"/>Explore both maps</a>{__DEVELOPER__&&<button className="orbit" onClick={()=>toggle(!live)}><Icon name="spin"/>{live?'SHOW ART':'VIEW IN 3D'}</button>}</div>
  </div>
- <section id="roster"><div className="roster-heading"><div><h2>Survivors</h2><p>Browse the survivors. Swipe or use the arrows to move through the roster.</p></div><div className="roster-tools"><div className="switches">{['All','Male','Female'].map((v,i)=><button key={v} aria-pressed={i===filter} onClick={()=>setFilter(i)}>{v}</button>)}</div><div className="roster-arrows"><button aria-label="Scroll survivors left" disabled={railEdges.left} onClick={()=>rosterRail.current?.scrollBy({left:-420,behavior:'smooth'})}>&larr;</button><button aria-label="Scroll survivors right" disabled={railEdges.right} onClick={()=>rosterRail.current?.scrollBy({left:420,behavior:'smooth'})}>&rarr;</button></div></div></div>
+ <section id="roster"><div className="roster-heading"><div><h2>Survivors</h2><p>Browse the survivors. Swipe, use the mouse wheel, or right-click and drag to browse.</p></div><div className="roster-tools"><div className="switches">{['All','Male','Female'].map((v,i)=><button key={v} aria-pressed={i===filter} onClick={()=>setFilter(i)}>{v}</button>)}</div><div className="roster-arrows"><button aria-label="Scroll survivors left" disabled={railEdges.left} onClick={()=>rosterRail.current?.scrollBy({left:-420,behavior:'smooth'})}>&larr;</button><button aria-label="Scroll survivors right" disabled={railEdges.right} onClick={()=>rosterRail.current?.scrollBy({left:420,behavior:'smooth'})}>&rarr;</button></div></div></div>
  <div className={"roster-carousel "+(railEdges.left?"at-start ":"")+(railEdges.right?"at-end":"")}><div className="roster-rail" ref={rosterRail}>{heroes.map((v,i)=>filter&&filter!==(i<4?1:2)?null:<motion.button {...reveal(i%4)} className="tile" aria-pressed={selected===i} key={v} onClick={()=>pick(i)}><div className="portrait" style={portrait(i)}/><div className="label"><strong>{v}</strong><span>{roles[i]} · {heights[i]} cm</span></div></motion.button>)}</div></div><div className="roster-selection"><span>{heroes[selected]} selected</span><button className="launch" onClick={()=>open('play')}>Play as {heroes[selected]}</button></div></section>
  {__DEVELOPER__?<section id="krothar" className="boss"><div className="viewport"><Viewer id={0} rotate={turn} wire={wire} grid={grid} skeleton={skeleton} running={running} speed={speed} lightPreset={lightPreset} resetKey={resetKey} onInfo={setInfo}/><div className="stage-hint">Drag to orbit · Scroll to zoom</div></div><div className="boss-tools"><h2>Krothar</h2><p>Bone horns, interlocking armour and a trail of molten cracks.</p>{dims}{studioControls(true)}{save(0)}</div></section>:
  <section id="krothar" className="rules">
